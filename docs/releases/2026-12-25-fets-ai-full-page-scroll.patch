@@ -1,0 +1,29 @@
+--- a/fets-point/src/components/FetsIntelligence.tsx
++++ b/fets-point/src/components/FetsIntelligence.tsx
+@@ -45,6 +45,7 @@
+   const health=useAgentResource<AgentStatus>(user?.id||'',activeBranch,'status')
+   const ready=Boolean(health.data?.ready)
+   const chatEndRef = useRef<HTMLDivElement>(null)
++  const workspaceRef = useRef<HTMLDivElement>(null)
+   const hasProcessedInitialQuery = useRef(false)
+ 
+   useEffect(() => { if (initialTab) setActiveTab(initialTab) }, [initialTab])
+@@ -57,7 +58,8 @@
+     }
+   }, [initialQuery, profile, ready, chat.restoring])
+ 
+-  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, loading])
++  useEffect(() => { workspaceRef.current?.scrollIntoView({block:'start'}) }, [])
++  useEffect(() => { if (messages.length) chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block:'end' }) }, [messages, loading])
+ 
+   const submitQuery = async (queryText: string) => {
+     if(!ready||chat.restoring||loading||!queryText.trim())return;
+@@ -76,7 +78,7 @@
+   ]
+ 
+   return (
+-    <div className="fets-ai-workspace min-h-screen w-full relative overflow-y-auto"
++    <div ref={workspaceRef} className="fets-ai-workspace min-h-screen w-full relative overflow-y-auto"
+       style={{ background: 'radial-gradient(1200px 600px at 15% -10%, #E7EDF5 0%, transparent 60%), radial-gradient(1000px 500px at 110% 10%, #F8E8CA 0%, transparent 55%), linear-gradient(180deg, #F9F8F3 0%, #E9EDF3 100%)' }}>
+       {/* aurora blobs */}
+       <motion.div aria-hidden className="pointer-events-none absolute -top-24 -left-20 w-[38rem] h-[38rem] rounded-full blur-[120px]"
