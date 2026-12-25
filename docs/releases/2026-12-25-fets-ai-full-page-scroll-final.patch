@@ -1,0 +1,17 @@
+--- a/fets-point/src/components/FetsIntelligence.tsx
++++ b/fets-point/src/components/FetsIntelligence.tsx
+@@ -58,7 +58,13 @@
+     }
+   }, [initialQuery, profile, ready, chat.restoring])
+ 
+-  useEffect(() => { workspaceRef.current?.scrollIntoView({block:'start'}) }, [])
++  useEffect(() => {
++    let parent=workspaceRef.current?.parentElement;
++    while(parent){
++      if(/auto|scroll/.test(getComputedStyle(parent).overflowY)){ parent.scrollTop=0; break; }
++      parent=parent.parentElement;
++    }
++  }, [])
+   useEffect(() => { if (messages.length) chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block:'end' }) }, [messages, loading])
+ 
+   const submitQuery = async (queryText: string) => {
