@@ -1,0 +1,1016 @@
+--- a/fets-point/src/redesign/RedesignShell.tsx
++++ b/fets-point/src/redesign/RedesignShell.tsx
+@@ -24,6 +24,8 @@
+ import * as DB from "./write-data";
+ import * as ACT from "./actionables-data";
+ import { LabWorkspace } from "../lab/LabWorkspace";
++import { PersonalDesk } from "../desk-workspace/PersonalDesk";
++import { useAuth } from "../hooks/useAuth";
+ import { ActionablesView } from "./ActionablesView";
+ import { canOpenRelocatedFeature, usesAdminWorkspace, workspaceFor } from "./workspace-features";
+ import "./ot-manager.css";
+@@ -9990,6 +9992,20 @@
+ }
+ 
+ 
++function PersonalDeskPage({initialSection, navigate}) {
++  const {user,profile}=useAuth();
++  const capability=useWorkspaceCapabilities();
++  const identity={profileId:profile?.id||"",userId:user?.id||"",name:profile?.full_name||profile?.name||"Staff member",branch:profile?.branch_assigned||"",position:profile?.position||"",avatar:profile?.avatar_url||""};
++  const F=window.FETS||{};
++  return <PersonalDesk key={identity.userId} identity={identity} initialSection={initialSection}
++    navigate={navigate}
++    openConversation={id=>window.dispatchEvent(new CustomEvent("fets-open-chat",{detail:{conversationId:id}}))}
++    renderApplications={()=> <><SwapInvitations profileId={identity.profileId}/><ApplicationsHub isSuperAdmin={Boolean(F.isAdmin)}/></>}
++    renderTime={()=> <MyTime profileId={identity.profileId}/>}
++    journalRepository={capability.desk ? deskRepository : undefined}
++  />;
++}
++
+ Object.assign(window, { MyDeskPage, AttendanceCard, PerformanceSnapshot, DeskMenu, ProfileAvatar });
+ 
+ /* ============================================================
+@@ -10592,16 +10608,23 @@
+   const [tools, setTools] = React.useState(false);
+   const [burger, setBurger] = React.useState(false);
+   
+-  const requestedLabSection = activeSubPage === "lab-applications" || activeSubPage === "staff-requests" ? "applications" : activeSubPage === "lab-desk" ? "desk" : activeSubPage === "lab-messages" ? "messages" : activeSubPage === "fets-chat" ? "overview" : null;
+-  const [active, setActiveState] = React.useState(requestedLabSection ? "fets-chat" : (activeSubPage || "live"));
+-  const [labSection, setLabSection] = React.useState(requestedLabSection || "overview");
+-
++  const shellDestination = (page) => {
++    if (["lab-applications","staff-requests","desk-applications"].includes(page)) return { page:"desk", desk:"applications" };
++    if (page === "desk-time") return { page:"desk", desk:"time" };
++    if (["desk","my-desk","lab-desk"].includes(page)) return { page:"desk", desk:"overview" };
++    if (["lab-messages","chat","lost-and-found"].includes(page)) return { page:"fets-chat", lab:"messages" };
++    if (["fets-chat","lab"].includes(page)) return { page:"fets-chat", lab:"overview" };
++    return { page:page || "live" };
++  };
++  const initialDestination = shellDestination(activeSubPage);
++  const [active, setActiveState] = React.useState(initialDestination.page);
++  const [labSection, setLabSection] = React.useState(initialDestination.lab || "overview");
++  const [deskSection, setDeskSection] = React.useState(initialDestination.desk || "overview");
+   React.useEffect(() => {
+-    const nextLabSection = activeSubPage === "lab-applications" || activeSubPage === "staff-requests" ? "applications" : activeSubPage === "lab-desk" ? "desk" : activeSubPage === "lab-messages" ? "messages" : activeSubPage === "fets-chat" ? "overview" : null;
+-    if (nextLabSection) {
+-      setLabSection(nextLabSection);
+-      setActiveState("fets-chat");
+-    } else if (activeSubPage && activeSubPage !== active) setActiveState(activeSubPage);
++    const destination = shellDestination(activeSubPage);
++    if (destination.lab) setLabSection(destination.lab);
++    if (destination.desk) setDeskSection(destination.desk);
++    if (activeSubPage) setActiveState(destination.page);
+   }, [activeSubPage]);
+ 
+   const [isMobile, setIsMobile] = React.useState(window.innerWidth < 768);
+@@ -10613,16 +10636,11 @@
+ 
+   const setActive = (newActive) => {
+     if (["handover","my-shift","shift","the-shift","shift-handover"].includes(newActive)) newActive = "live";
+-    if (newActive === "lab-applications" || newActive === "staff-requests") {
+-      setLabSection("applications");
+-      setActiveState("fets-chat");
+-      if (bridge) bridge("lab-applications");
+-      return;
+-    }
+-    if (newActive === "desk") {
+-      setLabSection("desk");
+-      setActiveState("fets-chat");
+-      if (bridge) bridge("my-desk");
++    if (["lab-applications","staff-requests","desk-applications","desk-time","desk","my-desk","lab-desk"].includes(newActive)) {
++      const destination = shellDestination(newActive);
++      setDeskSection(destination.desk);
++      setActiveState("desk");
++      if (bridge) bridge(destination.desk === "applications" ? "desk-applications" : destination.desk === "time" ? "desk-time" : "my-desk");
+       return;
+     }
+     if (newActive === "chat" || newActive === "lost-and-found" || newActive === "lab-messages") {
+@@ -10631,7 +10649,7 @@
+       if (bridge) bridge("lab-messages");
+       return;
+     }
+-    if (newActive === "fets-chat") setLabSection("overview");
++    if (newActive === "fets-chat") { setLabSection("overview"); setChatTarget(null); }
+     setActiveState(newActive);
+     if (bridge) {
+       if (newActive === "live") bridge("command-center");
+@@ -10754,7 +10772,8 @@
+         {active === "roster" && <RosterPage branch={branch} setActive={setActive} />}
+         {active === "case" && <RaiseCasePage branch={branch} setActive={setActive} />}
+         {active === "business" && <BusinessPage branch={branch} />}
+-        {active === "fets-chat" && <LabWorkspace branch={branch} navigate={setActive} initialSection={labSection} initialConversationId={chatTarget?.conversationId} initialTargetUser={chatTarget?.id ? chatTarget : undefined} renderApplications={() => <LabApplicationsPanel />} />}
++        {active === "fets-chat" && <LabWorkspace branch={branch} navigate={setActive} initialSection={labSection} initialConversationId={chatTarget?.conversationId} initialTargetUser={chatTarget?.id ? chatTarget : undefined} /> }
++        {active === "desk" && <PersonalDeskPage initialSection={deskSection} navigate={setActive} />}
+         {(active === "news" || active === "actionables") && <ActionablesView branch={branch} navigate={setActive} clientMenu={active === "actionables"} />}
+         {active === "attn-admin" && <AttendanceAdminPage branch={branch} />}
+         {active === 'staff-performance' && <StaffPerformance branch={branch} navigate={setActive}/>}
+--- a/fets-point/src/redesign/home-navigation.ts
++++ b/fets-point/src/redesign/home-navigation.ts
+@@ -1,13 +1,13 @@
+ /** Shared route translation for home actions, browser history and direct links. */
+ export const isRetiredShift = (value: string) => /^(my-shift|shift|the-shift|handover|shift-handover)$/.test(value.replace(/^#?\/?/, '').replace(/\/$/, '').trim().toLowerCase());
+ 
+-export function initialAppTab(pathname: string, hash: string): string {
++export function initialAppTab(pathname: string, hash: string, search = ''): string {
+   const path = pathname.replace(/^\//, '').toLowerCase().trim();
+   const target = (path || hash.replace(/^#\/?/, '').toLowerCase().trim()).replace(/\/$/, '');
+   if (target === 'roster' || target === 'fets-roster') return 'fets-roster';
+   if (target === 'calendar' || target === 'fets-calendar') return 'fets-calendar';
+-  if (target === 'my-desk' || target === 'desk') return 'fets-chat';
+-  if (target === 'staff-requests' || target === 'lab-applications') return 'fets-chat';
++  if (['my-desk','desk','staff-requests','lab-applications','lab-desk'].includes(target)) return 'my-desk';
++  if (['lab','fets-chat','team-space','the-lab','chat'].includes(target) && ['desk','applications'].includes(new URLSearchParams(search).get('view') || '')) return 'my-desk';
+   if (target === 'actionables') return 'actionables';
+   if (isRetiredShift(target)) return 'command-center';
+   if (target === 'candidate-tracker' || target === 'tracker') return 'candidate-tracker';
+@@ -28,10 +28,10 @@
+ 
+ export type LabView = 'overview' | 'messages' | 'desk' | 'applications';
+ 
+-/** Preserve old deep links while making /lab the only public workspace. */
++/** Preserve old Lab deep links, including former personal sections. */
+ export function labViewFromLocation(pathname: string, search = ''): LabView {
+   const path = pathname.replace(/^\//, '').toLowerCase().trim();
+-  if (path === 'my-desk' || path === 'desk') return 'desk';
++  if (path === 'my-desk' || path === 'desk' || path === 'lab-desk') return 'desk';
+   if (path === 'staff-requests' || path === 'lab-applications') return 'applications';
+   const requested = new URLSearchParams(search).get('view')?.toLowerCase();
+   if (requested === 'desk' || requested === 'messages' || requested === 'applications') return requested;
+@@ -39,8 +39,9 @@
+ }
+ 
+ export function appDestination(requestedTab: string): { tab: string; path: string } {
+-  if (requestedTab === 'lab-applications' || requestedTab === 'staff-requests') return { tab: 'fets-chat', path: '/lab?view=applications' };
+-  if (requestedTab === 'my-desk' || requestedTab === 'desk') return { tab: 'fets-chat', path: '/lab?view=desk' };
++  if (['lab-applications','staff-requests','desk-applications'].includes(requestedTab)) return { tab: 'my-desk', path: '/my-desk?view=applications' };
++  if (requestedTab === 'desk-time') return {tab:'my-desk',path:'/my-desk?view=time'};
++  if (['my-desk','desk','lab-desk'].includes(requestedTab)) return { tab: 'my-desk', path: '/my-desk' };
+   if (requestedTab === 'lab-messages' || requestedTab === 'chat' || requestedTab === 'lost-and-found') return { tab: 'fets-chat', path: '/lab?view=messages' };
+   if (requestedTab === 'fets-chat' || requestedTab === 'lab') return { tab: 'fets-chat', path: '/lab' };
+   if (isRetiredShift(requestedTab)) return { tab: 'command-center', path: '/' };
+@@ -54,7 +55,7 @@
+ 
+ export function redesignPage(tab: string): string {
+   const pages: Record<string, string> = {
+-    'fets-calendar': 'calendar', 'fets-roster': 'roster',
++    'fets-calendar': 'calendar', 'fets-roster': 'roster', 'my-desk':'desk',
+     'command-center': 'live', 'incident-log': 'case',
+   };
+   return pages[tab] || tab;
+@@ -62,12 +63,24 @@
+ 
+ /** Keep shell destinations consistent when App switches routes or reloads. */
+ export function usesRedesignShell(tab: string, mobile: boolean): boolean {
+-  if (mobile) return ['command-center','fets-calendar','fets-roster','fets-chat','actionables','systems-overview','incident-log'].includes(tab);
+-  return ['command-center','fets-calendar','fets-roster','access-hub','dashboard','candidate-tracker','fets-intelligence','incident-log','system-manager','systems-overview','user-management','centre-management','branch-delegation','gbp','attn-admin','business','staff-requests','staff-ot','actionables','fets-chat','chat','lost-and-found','staff-performance'].includes(tab);
++  if (mobile) return ['command-center','fets-calendar','fets-roster','fets-chat','my-desk','actionables','systems-overview','incident-log'].includes(tab);
++  return ['command-center','fets-calendar','fets-roster','access-hub','dashboard','candidate-tracker','fets-intelligence','incident-log','system-manager','systems-overview','user-management','centre-management','branch-delegation','gbp','attn-admin','business','staff-requests','staff-ot','actionables','fets-chat','my-desk','chat','lost-and-found','staff-performance'].includes(tab);
+ }
+ export function mobileRedesignPage(tab: string, pathname: string, search: string): string {
+   const pages: Record<string,string> = {'command-center':'live','fets-calendar':'calendar','fets-roster':'roster','actionables':'actionables','systems-overview':'systems-overview','incident-log':'case'};
+   if (pages[tab]) return pages[tab];
++  if(tab === 'my-desk') return deskRoutePage(pathname,search);
+   const view = labViewFromLocation(pathname,search);
+-  return view === 'applications' ? 'lab-applications' : view === 'desk' ? 'lab-desk' : view === 'messages' ? 'lab-messages' : 'fets-chat';
++  return view === 'messages' ? 'lab-messages' : 'fets-chat';
+ }
++
++export function deskRoutePage(pathname:string, search=''): 'desk'|'desk-applications'|'desk-time' {
++ const view = new URLSearchParams(search).get('view');
++ if(view==='applications'||/^\/?(?:staff-requests|lab-applications)\/?$/.test(pathname)) return 'desk-applications';
++ if(view==='time') return 'desk-time';
++ return 'desk';
++}
++export function canonicalDeskPath(pathname:string, search='') {
++ const page=deskRoutePage(pathname,search);
++ return appDestination(page).path;
++}
+--- a/fets-point/src/redesign/home-navigation.test.ts
++++ b/fets-point/src/redesign/home-navigation.test.ts
+@@ -1,21 +1,21 @@
+ import { describe, expect, it } from 'vitest';
+-import { appDestination, initialAppTab, labViewFromLocation, redesignPage, usesRedesignShell, mobileRedesignPage } from './home-navigation';
++import { appDestination, initialAppTab, labViewFromLocation, redesignPage, usesRedesignShell, mobileRedesignPage, deskRoutePage, canonicalDeskPath } from './home-navigation';
+ describe('home destination routing', () => {
+   it.each(['lab', 'fets-chat', 'chat', 'team-space', 'the-lab'])('keeps %s open as the unified Lab after reload', route => {
+     expect(initialAppTab(`/${route}`, '')).toBe('fets-chat');
+   });
+-  it('keeps legacy My Desk links inside the Lab instead of reopening the retired page', () => {
+-    expect(initialAppTab('/my-desk', '')).toBe('fets-chat');
+-    expect(initialAppTab('/desk', '')).toBe('fets-chat');
++  it('routes legacy My Desk links to the separate personal workspace', () => {
++    expect(initialAppTab('/my-desk', '')).toBe('my-desk');
++    expect(initialAppTab('/desk', '')).toBe('my-desk');
+     expect(labViewFromLocation('/my-desk', '')).toBe('desk');
+     expect(labViewFromLocation('/lab', '?view=desk')).toBe('desk');
+     expect(labViewFromLocation('/lab', '?view=messages')).toBe('messages');
+     expect(labViewFromLocation('/lab', '')).toBe('overview');
+   });
+-  it('writes one canonical Lab URL while retaining the requested internal view', () => {
++  it('writes distinct canonical Lab and My Desk URLs', () => {
+     expect(appDestination('fets-chat')).toEqual({ tab: 'fets-chat', path: '/lab' });
+-    expect(appDestination('my-desk')).toEqual({ tab: 'fets-chat', path: '/lab?view=desk' });
+-    expect(appDestination('desk')).toEqual({ tab: 'fets-chat', path: '/lab?view=desk' });
++    expect(appDestination('my-desk')).toEqual({ tab: 'my-desk', path: '/my-desk' });
++    expect(appDestination('desk')).toEqual({ tab: 'my-desk', path: '/my-desk' });
+     expect(appDestination('lab-messages')).toEqual({ tab: 'fets-chat', path: '/lab?view=messages' });
+   });
+   it('redirects retired Shift links to Home', () => {
+@@ -29,18 +29,18 @@
+     expect(initialAppTab('/news', '')).toBe('actionables');
+     expect(appDestination('news')).toEqual({ tab: 'actionables', path: '/actionables' });
+   });
+-  it('restores application links inside the Lab, including legacy staff requests', () => {
++  it('restores applications inside My Desk, including legacy staff requests', () => {
+     expect(labViewFromLocation('/lab', '?view=applications')).toBe('applications');
+-    expect(initialAppTab('/staff-requests', '')).toBe('fets-chat');
++    expect(initialAppTab('/staff-requests', '')).toBe('my-desk');
+     expect(labViewFromLocation('/staff-requests', '')).toBe('applications');
+-    expect(appDestination('lab-applications')).toEqual({ tab: 'fets-chat', path: '/lab?view=applications' });
+-    expect(appDestination('staff-requests')).toEqual({ tab: 'fets-chat', path: '/lab?view=applications' });
++    expect(appDestination('lab-applications')).toEqual({ tab: 'my-desk', path: '/my-desk?view=applications' });
++    expect(appDestination('staff-requests')).toEqual({ tab: 'my-desk', path: '/my-desk?view=applications' });
+   });
+   it('maps the public cases route to the existing case screen', () => {
+     expect(redesignPage(initialAppTab('/incident-log', ''))).toBe('case');
+     expect(redesignPage(initialAppTab('/raise-a-case', ''))).toBe('case');
+   });
+-  it.each([['/', 'live'], ['/calendar', 'calendar'], ['/roster', 'roster'], ['/my-desk', 'fets-chat'], ['/staff-performance', 'staff-performance']])('preserves %s', (path, page) => {
++  it.each([['/', 'live'], ['/calendar', 'calendar'], ['/roster', 'roster'], ['/my-desk', 'desk'], ['/staff-performance', 'staff-performance']])('preserves %s', (path, page) => {
+     expect(redesignPage(initialAppTab(path, ''))).toBe(page);
+   });
+ });
+@@ -66,3 +66,7 @@
+ });
+ 
+  it('uses the new Case Desk shell on mobile as well as desktop',()=>{const tab=initialAppTab('/incident-log','');expect(usesRedesignShell(tab,true)).toBe(true);expect(mobileRedesignPage(tab,'/incident-log','')).toBe('case');expect(redesignPage(tab)).toBe('case');});
++
++it.each([['/lab','?view=desk','desk','/my-desk'],['/lab','?view=applications','desk-applications','/my-desk?view=applications'],['/my-desk','?view=time','desk-time','/my-desk?view=time'],['/staff-requests','','desk-applications','/my-desk?view=applications']])('keeps old links and reloads in the right separate workspace', (path,search,page,canonical)=>{
++ const tab=initialAppTab(path,'',search);expect(tab).toBe('my-desk');expect(usesRedesignShell(tab,true)).toBe(true);expect(usesRedesignShell(tab,false)).toBe(true);expect(deskRoutePage(path,search)).toBe(page);expect(mobileRedesignPage(tab,path,search)).toBe(page);expect(canonicalDeskPath(path,search)).toBe(canonical);
++});
+--- a/fets-point/src/components/Chat/TeamChatWorkspace.tsx
++++ b/fets-point/src/components/Chat/TeamChatWorkspace.tsx
+@@ -35,7 +35,7 @@
+   return <a className="tc-file" href={url} target="_blank" rel="noreferrer"><FileText size={15} />{m.content || 'Download attachment'}<ArrowUpRight size={13} /></a>;
+ }
+ 
+-export function TeamChatWorkspace({ initialConversationId, initialTargetUser, embedded = false }: { navigate?: (page: string) => void; initialConversationId?: string; initialTargetUser?: { id: string }; embedded?: boolean }) {
++export function TeamChatWorkspace({ initialConversationId, initialTargetUser, initialFilter = 'all', embedded = false }: { navigate?: (page: string) => void; initialConversationId?: string; initialTargetUser?: { id: string }; initialFilter?: 'all' | 'groups'; embedded?: boolean }) {
+   const { user, profile } = useAuth();
+   const me: string = profile?.id || '';
+   const qc = useQueryClient();
+@@ -45,7 +45,8 @@
+   const directoryIds = useMemo(() => new Set(directory.map(person => person.id)), [directory]);
+   const inbox = useQuery({ queryKey: ['chat-inbox', me], enabled: !!me, queryFn: chatApi.inbox, refetchInterval: 60000 });
+   const [selected, setSelected] = useState('');
+-  const [view, setView] = useState<'all' | 'unread' | 'groups' | 'saved'>('all');
++  const [view, setView] = useState<'all' | 'unread' | 'groups' | 'saved'>(initialFilter);
++  useEffect(() => { setView(initialFilter); }, [initialFilter]);
+   const [query, setQuery] = useState('');
+   const [find, setFind] = useState('');
+   const [draft, setDraft] = useState('');
+@@ -211,6 +212,7 @@
+ 
+     <div className="tc-shell">
+       <aside className="tc-side">
++        {embedded && alerts === 'default' && <button className="tc-alerts tc-embedded-alerts" onClick={async () => setAlerts(await enableCallAlerts())}><Bell size={15}/> Turn on call alerts</button>}
+         <div className="tc-side-head"><h2>Chats{totalUnread > 0 && <span className="tc-badge">{totalUnread}</span>}</h2><button className="tc-icon solid" aria-label="New group" onClick={() => setNewGroup(true)}><Plus size={18} /></button></div>
+         <label className="tc-search"><Search size={15} /><input aria-label="Search chats and people" placeholder="Search chats and people" value={query} onChange={e => setQuery(e.target.value)} /></label>
+         <nav className="tc-filters" aria-label="Filter chats">{(['all', 'unread', 'groups', 'saved'] as const).map(f => <button key={f} aria-pressed={view === f} onClick={() => { setView(f); if (f === 'saved') setSelected(''); }}>{f === 'all' ? 'All' : f === 'unread' ? 'Unread' : f === 'groups' ? 'Groups' : 'Saved'}</button>)}</nav>
+--- a/fets-point/src/App.tsx
++++ b/fets-point/src/App.tsx
+@@ -1,4 +1,4 @@
+-import { appDestination, initialAppTab, isRetiredShift, labViewFromLocation, redesignPage, usesRedesignShell, mobileRedesignPage } from './redesign/home-navigation';
++import { appDestination, canonicalDeskPath, deskRoutePage, initialAppTab, isRetiredShift, labViewFromLocation, redesignPage, usesRedesignShell, mobileRedesignPage } from './redesign/home-navigation';
+ import { useState, useEffect, Suspense, lazy } from 'react';
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+@@ -79,7 +79,7 @@
+   },
+ })
+ 
+-const getInitialTab = () => typeof window === 'undefined' ? 'command-center' : initialAppTab(window.location.pathname, window.location.hash);
++const getInitialTab = () => typeof window === 'undefined' ? 'command-center' : initialAppTab(window.location.pathname, window.location.hash, window.location.search);
+ 
+ function AuthUnavailable({ message }: { message: string }) {
+   return <main className="auth-unavailable" role="alert">
+@@ -117,6 +117,7 @@
+     const handlePopState = () => {
+       if (isRetiredShift(window.location.pathname) || (window.location.pathname === '/' && isRetiredShift(window.location.hash))) window.history.replaceState(null, '', '/');
+       const tab = getInitialTab();
++      if(tab === 'my-desk') { const canonical = canonicalDeskPath(window.location.pathname, window.location.search); if(window.location.pathname+window.location.search !== canonical) window.history.replaceState(null, '', canonical); }
+       setActiveTabState(tab);
+       refreshLocation(version => version + 1);
+     };
+@@ -269,7 +270,7 @@
+ 
+     if (isRedesignPage) {
+       const labView = typeof window === 'undefined' ? 'overview' : labViewFromLocation(window.location.pathname, window.location.search);
+-      const subPage = activeTab === 'fets-chat' && labView !== 'overview' ? `lab-${labView}` : redesignPage(activeTab);
++      const subPage = activeTab === 'my-desk' ? deskRoutePage(window.location.pathname,window.location.search) : activeTab === 'fets-chat' && labView === 'messages' ? 'lab-messages' : redesignPage(activeTab);
+ 
+       return (
+         <LazyErrorBoundary routeName="FETS · LIVE" onGoBack={() => setActiveTab('command-center')}>
+--- a/fets-point/src/lab/LabWorkspace.test.tsx
++++ b/fets-point/src/lab/LabWorkspace.test.tsx
+@@ -26,74 +26,41 @@
+   return render(<QueryClientProvider client={queryClient}><LabWorkspace repository={repository} identity={identity} renderChat={renderChat} navigate={vi.fn()} {...props} /></QueryClientProvider>);
+ };
+ 
+-describe('unified Lab workspace', () => {
+-  it('opens on a truthful overview without the former Team Space or My Desk presentation', async () => {
+-    mount({ load: vi.fn().mockResolvedValue(snapshot), completeWork: vi.fn() });
+-    expect(await screen.findByText('Check Pearson kits')).toBeInTheDocument();
+-    expect(within(screen.getByRole('region', { name: 'Lab pulse' })).getByText('Unread signals').parentElement).toHaveTextContent('2');
+-    expect(screen.getByText('Asha')).toBeInTheDocument();
+-    expect(screen.queryByText(/Good conversations/i)).not.toBeInTheDocument();
+-    expect(screen.queryByText(/Living passport/i)).not.toBeInTheDocument();
+-    expect(screen.queryByText('All Members')).not.toBeInTheDocument();
+-  });
+ 
+-  it('keeps Messages and a new personal My Desk inside the Lab', async () => {
+-    mount({ load: vi.fn().mockResolvedValue(snapshot), completeWork: vi.fn() });
+-    await screen.findByRole('heading', { name: 'The Lab' });
+-    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+-    expect(screen.getByRole('region', { name: 'Live messages' })).toHaveTextContent('Messages workspace new');
+-    fireEvent.click(screen.getByRole('button', { name: 'My Desk' }));
+-    const desk = screen.getByRole('region', { name: 'My Desk' });
+-    expect(within(desk).getByText('Check Pearson kits')).toBeInTheDocument();
+-    expect(within(desk).queryByText('Someone else task')).not.toBeInTheDocument();
+-    expect(within(desk).getByText('Pearson escalation number')).toBeInTheDocument();
+-  });
+-
+-  it('opens a search result in its conversation and completes only my assigned action', async () => {
+-    let state = structuredClone(snapshot);
+-    const repository: LabRepository = {
+-      load: vi.fn(async () => state),
+-      completeWork: vi.fn(async id => { state = { ...state, work: state.work.map(item => item.id === id ? { ...item, status: 'done' } : item) }; }),
+-    };
+-    mount(repository, { initialSection: 'desk' });
+-    const action = await screen.findByRole('checkbox', { name: 'Complete Check Pearson kits' });
+-    const desk = screen.getByRole('region', { name: 'My Desk' });
+-    fireEvent.click(action);
+-    await waitFor(() => expect(within(desk).queryByText('Check Pearson kits')).not.toBeInTheDocument());
+-    fireEvent.click(screen.getByRole('button', { name: /Search the Lab/ }));
+-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the Lab' }), { target: { value: 'escalation' } });
+-    const searchDialog = screen.getByRole('dialog', { name: 'Search the Lab' });
+-    fireEvent.click(within(searchDialog).getByRole('button', { name: 'Pearson escalation number · Asha · Calicut morning' }));
+-    expect(screen.getByRole('region', { name: 'Live messages' })).toHaveTextContent('Messages workspace c1');
+-  });
+-
+-  it('turns the post-reset empty state into a direct next step', async () => {
+-    mount({ load: vi.fn().mockResolvedValue({ conversations: [], work: [], saved: [], people: [] }), completeWork: vi.fn() });
+-    expect(await screen.findByRole('heading', { name: 'Your Lab is ready for its first signal.' })).toBeInTheDocument();
+-    fireEvent.click(screen.getByRole('button', { name: 'Start a conversation' }));
+-    expect(screen.getByRole('region', { name: 'Live messages' })).toBeInTheDocument();
+-  });
+-
+-  it('keeps navigation available when summary data fails and retries cleanly', async () => {
+-    const load = vi.fn().mockRejectedValueOnce(new Error('signal lost')).mockResolvedValueOnce(snapshot);
+-    mount({ load, completeWork: vi.fn() });
+-    expect(await screen.findByRole('alert')).toHaveTextContent('Lab signal unavailable');
+-    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+-    expect(screen.getByRole('region', { name: 'Live messages' })).toBeInTheDocument();
+-    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
+-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+-    expect(await screen.findByText('Check Pearson kits')).toBeInTheDocument();
+-  });
+-
+-  it('keeps staff applications reachable even when Lab chat data is unavailable', async () => {
+-    mount({ load: vi.fn().mockRejectedValue(new Error('signal lost')), completeWork: vi.fn() }, {
+-      renderApplications: () => <form aria-label="Staff request"><label>Reason<input /></label></form>,
+-    });
+-    await screen.findByRole('alert');
+-    fireEvent.click(screen.getByRole('button', { name: 'Applications' }));
+-    expect(screen.getByRole('form', { name: 'Staff request' })).toBeInTheDocument();
+-    fireEvent.click(screen.getByRole('button', { name: 'My Desk' }));
+-    fireEvent.click(screen.getByRole('button', { name: /Leave, OT & TOIL/ }));
+-    expect(screen.getByRole('form', { name: 'Staff request' })).toBeInTheDocument();
+-  });
++describe('shared team lounge',()=>{
++ it('shows conversations and teammates without personal desk content',async()=>{
++  mount({load:vi.fn().mockResolvedValue(snapshot),completeWork:vi.fn()});
++  expect(await screen.findByText('Asha')).toBeInTheDocument();
++  expect(screen.getAllByText('Calicut morning').length).toBeGreaterThan(0);
++  expect(screen.queryByText('Check Pearson kits')).not.toBeInTheDocument();
++  expect(screen.queryByText('Pearson escalation number')).not.toBeInTheDocument();
++  expect(screen.queryByRole('button',{name:'My Desk'})).not.toBeInTheDocument();
++  expect(screen.queryByRole('button',{name:'Applications'})).not.toBeInTheDocument();
++ });
++ it('opens actual conversation target from the team overview',async()=>{
++  mount({load:vi.fn().mockResolvedValue(snapshot),completeWork:vi.fn()});
++  fireEvent.click((await screen.findAllByRole('button',{name:/Calicut morning/}))[0]);
++  expect(screen.getByRole('region',{name:'Live messages'})).toHaveTextContent('Messages workspace c1');
++ });
++ it('opens group filter without starting a call or sending anything',async()=>{
++  const chat=vi.fn(({initialFilter})=><div>{initialFilter}</div>);
++  mount({load:vi.fn().mockResolvedValue(snapshot),completeWork:vi.fn()},{renderChat:chat});
++  fireEvent.click(await screen.findByRole('button',{name:/Group rooms Open/}));
++  expect(chat.mock.lastCall?.[0].initialFilter).toBe('groups');
++ });
++ it('searches conversations, not personal notes',async()=>{
++  mount({load:vi.fn().mockResolvedValue(snapshot),completeWork:vi.fn()});
++  await screen.findByText('Asha');
++  fireEvent.click(screen.getByRole('button',{name:'Search the Lab'}));
++  fireEvent.change(screen.getByRole('searchbox',{name:'Search the Lab'}),{target:{value:'Pearson'}});
++  expect(screen.getByRole('dialog')).not.toHaveTextContent('Pearson escalation number');
++  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Calicut morning/}));
++  expect(screen.getByRole('region',{name:'Live messages'})).toHaveTextContent('Messages workspace c1');
++ });
++ it('shows Messages even when the overview read fails',async()=>{
++  mount({load:vi.fn().mockRejectedValue(new Error('offline')),completeWork:vi.fn()});
++  expect(await screen.findByRole('alert')).toHaveTextContent('could not load');
++  fireEvent.click(screen.getByRole('button',{name:'Open messages'}));
++  expect(screen.getByRole('region',{name:'Live messages'})).toBeInTheDocument();
++ });
+ });
+--- a/fets-point/src/lab/LabApplications.test.tsx
++++ b/fets-point/src/lab/LabApplications.test.tsx
+@@ -2,7 +2,7 @@
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+-import { LabWorkspace } from './LabWorkspace';
++import { PersonalDesk } from '../desk-workspace/PersonalDesk';
+ import { LabApplicationsPanel } from '../redesign/RedesignShell';
+ 
+ const api = vi.hoisted(() => ({ submit: vi.fn(), claim: vi.fn() }));
+@@ -36,13 +36,13 @@
+ async function mount(admin = false) {
+   (window as any).FETS.isAdmin = admin;
+   await act(async () => { render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+-    <LabWorkspace identity={{ profileId: 'me', name: 'Current Staff' }} initialSection="applications"
++    <PersonalDesk identity={{ profileId: 'me', userId: 'auth-me', name: 'Current Staff',branch:'cochin' }} initialSection="applications" navigate={()=>{}} openConversation={()=>{}}
+       repository={{ load: async () => ({ people: [], conversations: [], work: [], saved: [] }), completeWork: async () => {} }}
+-      renderApplications={() => <LabApplicationsPanel />} renderChat={() => null} />
++      renderApplications={() => <LabApplicationsPanel />} renderTime={() => null} />
+   </QueryClientProvider>); });
+ }
+ 
+-describe('restored Lab applications', () => {
++describe('My Desk applications', () => {
+   it('provides every existing request type and keeps management review out of staff controls', async () => {
+     await mount();
+     for (const name of [/^Leave Apply/, /^TOIL Day Off/, /^Overtime \/ TOIL Pay/, /^Shift Swap/, /^Emergency Duty Change/, /^Reimbursement/]) {
+--- a/fets-point/src/lab/LabWorkspace.tsx
++++ b/fets-point/src/lab/LabWorkspace.tsx
+@@ -1,19 +1,16 @@
+ import React, { useEffect, useMemo, useRef, useState } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+-import {
+-  ArrowRight, Bookmark, Bot, Check, CheckCircle2, Circle, Command, FlaskConical,
+-  ClipboardList, LayoutGrid, MessageCircleMore, RefreshCw, Search, Sparkles, Users, X,
+-} from 'lucide-react';
++import { ArrowRight, Bell, Command, FlaskConical, LayoutGrid, MessageCircleMore, Phone, RefreshCw, Search, Sparkles, Users, Video, X } from 'lucide-react';
+ import { useAuth } from '../hooks/useAuth';
+ import { TeamChatWorkspace } from '../components/Chat/TeamChatWorkspace';
+-import { searchLab, summariseLab, type LabPerson, type LabSearchResult, type LabSnapshot } from './lab-model';
++import { searchLab, summariseLab, type LabPerson, type LabSnapshot } from './lab-model';
+ import { labRepository, type LabRepository } from './lab-repository';
+ import './lab.css';
++import './lounge.css';
+ 
+-export type LabSection = 'overview' | 'messages' | 'desk' | 'applications';
++export type LabSection = 'overview' | 'messages';
+ export type LabIdentity = { profileId: string; name: string; branch?: string | null };
+-export type LabChatRenderProps = { initialConversationId?: string; initialTargetUser?: { id: string } };
+-
++export type LabChatRenderProps = { initialConversationId?: string; initialTargetUser?: { id: string }; initialFilter?: 'all' | 'groups' };
+ export type LabWorkspaceProps = {
+   initialSection?: LabSection;
+   initialConversationId?: string;
+@@ -23,182 +20,69 @@
+   identity?: LabIdentity;
+   branch?: string;
+   renderChat?: (props: LabChatRenderProps) => React.ReactNode;
+-  renderApplications?: () => React.ReactNode;
+ };
+-
+ const blank: LabSnapshot = { conversations: [], work: [], saved: [], people: [] };
+-const sectionItems: Array<{ id: LabSection; label: string; icon: typeof LayoutGrid }> = [
+-  { id: 'overview', label: 'Overview', icon: LayoutGrid },
+-  { id: 'messages', label: 'Messages', icon: MessageCircleMore },
+-  { id: 'desk', label: 'My Desk', icon: CheckCircle2 },
+-  { id: 'applications', label: 'Applications', icon: ClipboardList },
+-];
+-
+-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'F';
+-const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'there';
+-const dueLabel = (date: string | null) => {
+-  if (!date) return 'No due date';
+-  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+-};
+-
+-function Person({ person }: { person: LabPerson }) {
+-  return <span className="lab-person">
+-    <span className="lab-person-avatar">{person.avatarUrl ? <img src={person.avatarUrl} alt="" /> : initials(person.name)}<i className={person.online ? 'online' : ''} /></span>
+-    <span><strong>{person.name}</strong><small>{person.online ? 'Online now' : person.branch || 'FETS team'}</small></span>
+-  </span>;
++const initials = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(p=>p[0]).join('').toUpperCase() || 'F';
++function Person({person}:{person:LabPerson}) {
++  return <span className="ll-person"><span className="ll-avatar">{person.avatarUrl?<img src={person.avatarUrl} alt=""/>:initials(person.name)}<i className={person.online?'online':''}/></span><span><strong>{person.name}</strong><small>{person.online?'Online now':person.branch||'FETS team'}</small></span></span>;
+ }
+-
+-function LabMetric({ value, label, tone }: { value: number; label: string; tone: string }) {
+-  return <div className={`lab-metric ${tone}`}><strong>{value}</strong><span>{label}</span></div>;
++function AuthenticatedLab(props:LabWorkspaceProps) {
++  const {profile}=useAuth();
++  return <LabSurface {...props} identity={{profileId:profile?.id||'',name:profile?.full_name||profile?.name||'FETS team member',branch:profile?.branch_assigned}}/>;
+ }
+-
+-function EmptyLab({ openMessages }: { openMessages: () => void }) {
+-  return <section className="lab-empty lab-glass" aria-label="Empty Lab">
+-    <div className="lab-empty-mark"><MessageCircleMore size={30} /><span /></div>
+-    <div><h2>Your Lab is ready for its first signal.</h2><p>Start a conversation. Follow-ups, saved notes and your personal work will organise themselves here.</p></div>
+-    <button className="lab-primary" onClick={openMessages}>Start a conversation <ArrowRight size={16} /></button>
+-  </section>;
++export function LabWorkspace(props:LabWorkspaceProps) {
++  return props.identity?<LabSurface {...props} identity={props.identity}/>:<AuthenticatedLab {...props}/>;
+ }
+-
+-function AuthenticatedLab(props: Omit<LabWorkspaceProps, 'identity'>) {
+-  const { profile } = useAuth();
+-  const identity: LabIdentity = {
+-    profileId: profile?.id || '',
+-    name: profile?.full_name || profile?.name || 'FETS team member',
+-    branch: profile?.branch_assigned,
+-  };
+-  return <LabSurface {...props} identity={identity} />;
+-}
+-
+-export function LabWorkspace(props: LabWorkspaceProps) {
+-  if (props.identity) return <LabSurface {...props} identity={props.identity} />;
+-  return <AuthenticatedLab {...props} />;
+-}
+-
+-function LabSurface({
+-  identity, initialSection, initialConversationId, initialTargetUser, navigate,
+-  repository = labRepository, branch, renderChat, renderApplications,
+-}: LabWorkspaceProps & { identity: LabIdentity }) {
+-  const defaultSection: LabSection = initialSection || (typeof window !== 'undefined' && /my-desk|desk/.test(window.location.pathname) ? 'desk' : 'overview');
+-  const [section, setSection] = useState<LabSection>(defaultSection);
+-  const [conversationId, setConversationId] = useState(initialConversationId || '');
+-  const [targetUser, setTargetUser] = useState(initialTargetUser);
+-  const [query, setQuery] = useState('');
+-  const [searchOpen, setSearchOpen] = useState(false);
+-  const [saving, setSaving] = useState<string | null>(null);
+-  const searchRef = useRef<HTMLInputElement>(null);
+-  const lab = useQuery({
+-    queryKey: ['lab-snapshot', identity.profileId],
+-    enabled: Boolean(identity.profileId),
+-    queryFn: () => repository.load(identity.profileId),
+-    refetchInterval: 60000,
+-  });
+-  const snapshot = lab.data || blank;
+-  const summary = useMemo(() => summariseLab(snapshot, identity.profileId), [snapshot, identity.profileId]);
+-  const results = useMemo(() => searchLab(snapshot, query, identity.profileId), [snapshot, query, identity.profileId]);
+-  const centre = branch && branch !== 'global' ? branch : identity.branch;
+-
+-  useEffect(() => { if (initialSection) setSection(initialSection); }, [initialSection]);
+-  useEffect(() => {
+-    const shortcut = (event: KeyboardEvent) => {
+-      const target = event.target as HTMLElement | null;
+-      const editing = target?.matches('input, textarea, select, [contenteditable="true"]');
+-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+-        event.preventDefault(); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 0);
+-      } else if (event.key === '/' && !editing) {
+-        event.preventDefault(); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 0);
+-      } else if (event.key === 'Escape') {
+-        setSearchOpen(false); setQuery('');
+-      }
+-    };
+-    window.addEventListener('keydown', shortcut);
+-    return () => window.removeEventListener('keydown', shortcut);
+-  }, []);
+-
+-  const selectSection = (next: LabSection) => {
+-    setSection(next);
+-    navigate?.(next === 'overview' ? 'fets-chat' : next === 'desk' ? 'desk' : `lab-${next}`);
+-  };
+-  const openMessages = (id = '', personId = '') => {
+-    setConversationId(id);
+-    setTargetUser(personId ? { id: personId } : undefined);
+-    setSearchOpen(false);
+-    setQuery('');
+-    selectSection('messages');
+-  };
+-  const openResult = (result: LabSearchResult) => openMessages(result.conversationId || '', result.personId || '');
+-  const complete = async (id: string, done: boolean) => {
+-    setSaving(id);
+-    try { await repository.completeWork(id, done); await lab.refetch(); }
+-    finally { setSaving(null); }
+-  };
+-  const chatProps = { initialConversationId: conversationId || undefined, initialTargetUser: targetUser };
+-  const chat = renderChat ? renderChat(chatProps) : <TeamChatWorkspace {...chatProps} embedded />;
+-
+-  return <div className="lab-space">
+-    <div className="lab-aurora lab-aurora-one" /><div className="lab-aurora lab-aurora-two" /><div className="lab-grid-light" />
+-    <header className="lab-head">
+-      <div className="lab-title-lockup"><span className="lab-flask"><FlaskConical size={23} /></span><div><h1>The Lab</h1><p>Ideas move. People connect. Work gets clear.</p></div></div>
+-      <div className="lab-head-actions">
+-        <span className="lab-live"><i /> Live · {centre && centre !== 'global' ? centre : 'All centres'}</span>
+-        <button className="lab-search-trigger" onClick={() => { setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 0); }}><Search size={16} /><span>Search the Lab</span><kbd><Command size={11} />K</kbd></button>
+-        <button className="lab-ai" onClick={() => navigate?.('fets-intelligence')}><Sparkles size={16} /> Ask FETS AI</button>
++function LabSurface({identity,initialSection='overview',initialConversationId,initialTargetUser,navigate,repository=labRepository,renderChat}:LabWorkspaceProps&{identity:LabIdentity}) {
++  const [section,setSection]=useState<LabSection>(initialSection);
++  const [conversationId,setConversationId]=useState(initialConversationId||'');
++  const [targetUser,setTargetUser]=useState(initialTargetUser);
++  const [filter,setFilter]=useState<'all'|'groups'>('all');
++  const [query,setQuery]=useState('');
++  const [searchOpen,setSearchOpen]=useState(false);
++  const searchRef=useRef<HTMLInputElement>(null);
++  const launcher=useRef<HTMLButtonElement>(null);
++  const lab=useQuery({queryKey:['lab-snapshot',identity.profileId],enabled:!!identity.profileId,queryFn:()=>repository.load(identity.profileId),refetchInterval:60000});
++  const snapshot=lab.data||blank;
++  const summary=useMemo(()=>summariseLab(snapshot,identity.profileId),[snapshot,identity.profileId]);
++  const people=useMemo(()=>snapshot.people.filter(p=>p.id!==identity.profileId).sort((a,b)=>Number(b.online)-Number(a.online)||a.name.localeCompare(b.name)),[snapshot.people,identity.profileId]);
++  const groups=useMemo(()=>snapshot.conversations.filter(c=>c.isGroup).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||'')),[snapshot.conversations]);
++  const results=useMemo(()=>searchLab({...snapshot,work:[],saved:[]},query,identity.profileId),[snapshot,query,identity.profileId]);
++  useEffect(()=>{setSection(initialSection);},[initialSection]);
++  useEffect(()=>{if(initialConversationId){setConversationId(initialConversationId);setTargetUser(undefined);setFilter('all');}else if(initialTargetUser?.id){setTargetUser(initialTargetUser);setConversationId('');setFilter('all');}},[initialConversationId,initialTargetUser?.id]);
++  const closeSearch=()=>{setSearchOpen(false);setQuery('');launcher.current?.focus();};
++  useEffect(()=>{if(searchOpen)searchRef.current?.focus();},[searchOpen]);
++  useEffect(()=>{const handler=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setSearchOpen(true);}if(e.key==='Escape'&&searchOpen){e.preventDefault();closeSearch();}};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[searchOpen]);
++  const openMessages=(id='',personId='',mode:'all'|'groups'='all')=>{setConversationId(id);setTargetUser(personId?{id:personId}:undefined);setFilter(mode);setSearchOpen(false);setQuery('');setSection('messages');navigate?.('lab-messages');};
++  const openLounge=()=>{setSection('overview');setConversationId('');setTargetUser(undefined);setFilter('all');navigate?.('fets-chat');};
++  const chatProps={initialConversationId:conversationId||undefined,initialTargetUser:targetUser,initialFilter:filter};
++  return <div className="lab-space lab-lounge">
++    <header className="ll-header">
++      <div className="ll-title"><span className="ll-mark"><FlaskConical size={25}/></span><div><h1>The Lab</h1><p>FETS team lounge</p></div></div>
++      <nav className="ll-nav" aria-label="Lab sections">
++        <button aria-current={section==='overview'?'page':undefined} onClick={openLounge}><LayoutGrid size={16}/> Lounge</button>
++        <button aria-current={section==='messages'?'page':undefined} onClick={()=>section!=='messages'&&openMessages()}><MessageCircleMore size={16}/> Messages{summary.unread>0&&<b>{summary.unread>99?'99+':summary.unread}</b>}</button>
++      </nav>
++      <div className="ll-header-actions"><button ref={launcher} aria-label="Search the Lab" onClick={()=>setSearchOpen(true)}><Search size={18}/><span>Search</span><kbd><Command size={11}/>K</kbd></button><button aria-label="Ask FETS AI" onClick={()=>navigate?.('fets-intelligence')}><Sparkles size={18}/><span>Ask FETS AI</span></button></div>
++    </header>
++    {searchOpen&&<div className="lab-command-backdrop" onMouseDown={e=>e.target===e.currentTarget&&closeSearch()}><section className="lab-command lab-glass" role="dialog" aria-modal="true" aria-label="Search the Lab"><label><Search size={20}/><input ref={searchRef} type="search" role="searchbox" aria-label="Search the Lab" placeholder="Find a person or a conversation" value={query} onChange={e=>setQuery(e.target.value)}/><button aria-label="Close Lab search" onClick={closeSearch}><X size={18}/></button></label><div className="lab-command-results">{query.trim()&&!results.length?<p>No matching people or conversations.</p>:results.map(r=><button key={r.kind+r.id} onClick={()=>openMessages(r.conversationId||'',r.personId||'')}><span className="lab-result-icon">{r.kind==='person'?<Users size={16}/>:<MessageCircleMore size={16}/>}</span><span><strong>{r.title}</strong><small>{r.detail}</small></span><ArrowRight size={16}/></button>)}</div><footer><span>Search team conversations and people</span><span>Esc to close</span></footer></section></div>}
++    {section==='messages'?<section className="lab-message-stage ll-chat" aria-label="Lab messages">{renderChat?renderChat(chatProps):<TeamChatWorkspace {...chatProps} embedded/>}</section>:<>
++      <section className="ll-hero" aria-label="Team lounge">
++        <div><span className="ll-status"><i/> Across all centres</span><h2>Good work starts<br/>with a conversation.</h2><p>Catch up with a teammate, join a group or bring everyone together on a call.</p><button className="ll-primary" onClick={()=>openMessages()}><MessageCircleMore size={18}/> Open messages <ArrowRight size={17}/></button></div>
++        <div className="ll-hero-art" aria-hidden="true"><div className="ll-orbit one"/><div className="ll-orbit two"/><div className="ll-orbit three"/><span className="ll-node n1"><MessageCircleMore size={36}/></span><span className="ll-node n2"><Video size={26}/></span><span className="ll-node n3"><Phone size={23}/></span><span className="ll-node n4"><Users size={29}/></span><span className="ll-node n5"><Sparkles size={18}/></span></div>
++        <div className="ll-statline"><div><strong>{lab.isError||lab.isLoading?'—':summary.unread}</strong><span>Unread messages</span></div><div><strong>{lab.isError||lab.isLoading?'—':groups.length}</strong><span>Group chats</span></div><div><strong>{lab.isError||lab.isLoading?'—':people.filter(p=>p.online).length}</strong><span>Teammates online</span></div></div>
++      </section>
++      <div className="ll-connect">
++        <button onClick={()=>openMessages()}><span className="ll-tool-icon mint"><MessageCircleMore size={24}/></span><span><strong>Direct messages</strong><small>One-to-one conversations</small></span><ArrowRight size={18}/></button>
++        <button onClick={()=>openMessages('','','groups')}><span className="ll-tool-icon blue"><Users size={24}/></span><span><strong>Group rooms</strong><small>Open or create a team group</small></span><ArrowRight size={18}/></button>
++        <button onClick={()=>openMessages()}><span className="ll-tool-icon peach"><Phone size={23}/></span><span><strong>Voice & video calls</strong><small>Choose a person or group to call</small></span><ArrowRight size={18}/></button>
+       </div>
+-    </header>
+-
+-    <nav className="lab-dock lab-glass" aria-label="Lab sections">
+-      {sectionItems.map(item => <button key={item.id} className={section === item.id ? 'active' : ''} aria-current={section === item.id ? 'page' : undefined} onClick={() => selectSection(item.id)}><item.icon size={17} />{item.label}{item.id === 'messages' && summary.unread > 0 && <span>{summary.unread > 99 ? '99+' : summary.unread}</span>}</button>)}
+-    </nav>
+-
+-    {searchOpen && <div className="lab-command-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { setSearchOpen(false); setQuery(''); } }}>
+-      <section className="lab-command lab-glass" role="dialog" aria-label="Search the Lab">
+-        <label><Search size={20} /><input ref={searchRef} type="search" role="searchbox" aria-label="Search the Lab" placeholder="Find a person, conversation, action or saved note" value={query} onChange={event => setQuery(event.target.value)} /><button aria-label="Close Lab search" onClick={() => { setSearchOpen(false); setQuery(''); }}><X size={18} /></button></label>
+-        <div className="lab-command-results">{query.trim() && results.length === 0 ? <p>No Lab results match “{query}”.</p> : results.map(result => <button key={`${result.kind}-${result.id}`} onClick={() => openResult(result)} aria-label={`${result.title} · ${result.detail}`}><span className={`lab-result-icon ${result.kind}`}>{result.kind === 'person' ? <Users size={15} /> : result.kind === 'saved' ? <Bookmark size={15} /> : result.kind === 'work' ? <Check size={15} /> : <MessageCircleMore size={15} />}</span><span><strong>{result.title}</strong><small>{result.detail}</small></span><ArrowRight size={15} /></button>)}</div>
+-        {!query.trim() && <footer><span>Search everything in your Lab</span><span><kbd>esc</kbd> to close</span></footer>}
+-      </section>
+-    </div>}
+-
+-    <main className={`lab-main lab-main-${section}`}>
+-      {section === 'overview' && <>
+-        {lab.isLoading ? <section className="lab-loading lab-glass" aria-label="Loading Lab"><span /><p>Listening for the latest signals…</p></section>
+-          : lab.isError ? <section className="lab-error lab-glass" role="alert"><Bot size={28} /><div><h2>Lab signal unavailable</h2><p>{(lab.error as Error).message}</p></div><button onClick={() => void lab.refetch()}><RefreshCw size={15} /> Try again</button></section>
+-          : summary.conversations === 0 && summary.openWork === 0 && summary.saved === 0 ? <EmptyLab openMessages={() => openMessages()} />
+-          : <>
+-            <section className="lab-hero lab-glass" aria-label="Lab pulse">
+-              <div className="lab-hero-copy"><span><i /> Workspace in sync</span><h2>Good evening, {firstName(identity.name)}.</h2><p>{summary.myOpenWork.length ? `${summary.myOpenWork.length} ${summary.myOpenWork.length === 1 ? 'action is' : 'actions are'} waiting for you. Everything else is moving quietly.` : 'Your desk is clear. Join a conversation or shape the next idea.'}</p><button onClick={() => openMessages()} className="lab-primary">Open messages <ArrowRight size={16} /></button></div>
+-              <div className="lab-pulse-orb"><span>{summary.unread}</span><small>Unread signals</small><i /><b /></div>
+-              <div className="lab-metrics"><LabMetric value={summary.conversations} label="Conversations" tone="violet" /><LabMetric value={summary.openWork} label="Open actions" tone="cyan" /><LabMetric value={summary.online} label="Online now" tone="pink" /></div>
+-            </section>
+-
+-            <div className="lab-bento">
+-              <section className="lab-focus lab-glass"><header><div><span className="lab-pane-icon cyan"><CheckCircle2 size={17} /></span><div><h2>Your focus lane</h2><p>Assigned to you from conversations</p></div></div><button onClick={() => setSection('desk')}>Open My Desk <ArrowRight size={14} /></button></header>
+-                <div>{summary.myOpenWork.slice(0, 4).map(item => <button className="lab-focus-row" key={item.id} onClick={() => openMessages(item.conversationId)}><span className="lab-check-ring"><Circle size={16} /></span><span><strong>{item.title}</strong><small>{item.conversationTitle}</small></span><time>{dueLabel(item.dueDate)}</time></button>)}{summary.myOpenWork.length === 0 && <p className="lab-pane-empty">Nothing is waiting on you.</p>}</div>
+-              </section>
+-              <section className="lab-people-pane lab-glass"><header><span className="lab-pane-icon pink"><Users size={17} /></span><div><h2>People in the Lab</h2><p>Available across FETS</p></div></header><div>{snapshot.people.slice(0, 5).map(person => <button key={person.id} onClick={() => openMessages('', person.id)}><Person person={person} /><MessageCircleMore size={15} /></button>)}{snapshot.people.length === 0 && <p className="lab-pane-empty">Your active team will appear here.</p>}</div></section>
+-              <section className="lab-recent lab-glass"><header><span className="lab-pane-icon violet"><MessageCircleMore size={17} /></span><div><h2>Recent signals</h2><p>Pick up where the team left off</p></div></header><div>{summary.recent.slice(0, 4).map(conversation => <button key={conversation.id} onClick={() => openMessages(conversation.id)}><span><strong>{conversation.title}</strong><small>{conversation.preview || 'Start the conversation'}</small></span>{conversation.unread > 0 && <b>{conversation.unread}</b>}</button>)}</div></section>
+-              <section className="lab-intelligence lab-glass"><span className="lab-pane-icon iris"><Sparkles size={18} /></span><h2>Quiet intelligence</h2><p>{summary.decisions.length} recorded {summary.decisions.length === 1 ? 'decision' : 'decisions'} and {summary.saved} saved {summary.saved === 1 ? 'message' : 'messages'} are ready when you need context.</p><button onClick={() => setSection('desk')}>Review in My Desk <ArrowRight size={14} /></button></section>
+-            </div>
+-          </>}
+-      </>}
+-
+-      {section === 'messages' && <section className="lab-message-stage lab-glass" aria-label="Lab messages">{chat}</section>}
+-
+-      {section === 'applications' && <section className="lab-applications" aria-label="Staff applications">
+-        <header className="lab-desk-hero lab-glass"><div><span className="lab-desk-mark"><ClipboardList size={25} /></span><div><h2>Leave, OT & TOIL</h2><p>Apply, track your requests and review decisions.</p></div></div></header>
+-        <div className="lab-applications-surface">{renderApplications?.()}</div>
+-      </section>}
+-
+-      {section === 'desk' && <section className="lab-desk" aria-label="My Desk">
+-        <header className="lab-desk-hero lab-glass"><div><span className="lab-desk-mark"><CheckCircle2 size={25} /></span><div><h2>My Desk</h2><p>Your actions and useful context, gathered from the Lab.</p></div></div><span>{summary.myOpenWork.length} open</span></header>
+-        <button className="lab-applications-link lab-glass" onClick={() => selectSection('applications')}><ClipboardList size={23} /><span><strong>Leave, OT & TOIL</strong><small>Applications, shift swaps, expenses and request history</small></span><ArrowRight size={20} /></button>
+-        {lab.isError ? <section className="lab-error lab-glass" role="alert"><Bot size={28} /><div><h2>Lab signal unavailable</h2><p>{(lab.error as Error).message}</p></div><button onClick={() => void lab.refetch()}><RefreshCw size={15} /> Try again</button></section> : <div className="lab-desk-grid">
+-          <section className="lab-desk-actions lab-glass"><header><div><h3>My actions</h3><p>Only work assigned to you</p></div><span>{summary.myOpenWork.length}</span></header>{summary.myOpenWork.map(item => <label key={item.id} className={saving === item.id ? 'saving' : ''}><input type="checkbox" aria-label={`Complete ${item.title}`} disabled={saving === item.id} onChange={event => void complete(item.id, event.target.checked)} /><span className="lab-task-check"><Check size={12} /></span><span><strong>{item.title}</strong><small>{item.conversationTitle} · {dueLabel(item.dueDate)}</small></span><button type="button" onClick={() => openMessages(item.conversationId)} aria-label={`Open conversation for ${item.title}`}><ArrowRight size={14} /></button></label>)}{summary.myOpenWork.length === 0 && <div className="lab-desk-empty"><CheckCircle2 size={25} /><h3>Your desk is clear.</h3><p>Actions assigned to you from a conversation will appear here.</p></div>}</section>
+-          <section className="lab-desk-saved lab-glass"><header><div><h3>Saved intelligence</h3><p>Messages you kept for later</p></div><Bookmark size={18} /></header>{snapshot.saved.map(item => <button key={item.id} onClick={() => openMessages(item.conversationId)}><p>{item.content}</p><span>{item.senderName} · {item.conversationTitle}</span></button>)}{snapshot.saved.length === 0 && <p className="lab-pane-empty">Save any useful message and it will wait here.</p>}</section>
+-          <section className="lab-desk-conversations lab-glass"><header><div><h3>Conversations</h3><p>Your latest shared context</p></div><MessageCircleMore size={18} /></header>{summary.recent.map(item => <button key={item.id} onClick={() => openMessages(item.id)}><span><strong>{item.title}</strong><small>{item.preview || 'Start the conversation'}</small></span>{item.unread > 0 && <b>{item.unread}</b>}</button>)}{summary.recent.length === 0 && <button className="lab-primary" onClick={() => openMessages()}>Start a conversation <ArrowRight size={15} /></button>}</section>
+-        </div>}
+-      </section>}
+-    </main>
++      {lab.isError?<div className="ll-error" role="alert"><p>Team overview could not load. You can still open Messages.</p><button onClick={()=>void lab.refetch()}><RefreshCw size={16}/> Retry</button></div>:lab.isLoading?<div className="ll-error" role="status">Loading the team lounge…</div>:<div className="ll-columns">
++        <section className="ll-panel"><header><div><h3>Recent conversations</h3><p>Pick up where you left off.</p></div><button onClick={()=>openMessages()}>All chats <ArrowRight size={15}/></button></header>{summary.recent.length?summary.recent.map(c=><button key={c.id} className="ll-thread" onClick={()=>openMessages(c.id)}><span className="ll-avatar thread">{c.isGroup?<Users size={20}/>:initials(c.title)}</span><span><strong>{c.title}</strong><small>{c.preview||'Start the conversation'}</small></span>{c.unread>0&&<b>{c.unread}</b>}</button>):<p className="ll-empty">No conversations yet. Open messages to start one.</p>}</section>
++        <section className="ll-panel"><header><div><h3>People</h3><p>Calicut & Cochin</p></div><button onClick={()=>openMessages()}>Directory <ArrowRight size={15}/></button></header>{people.length?people.slice(0,8).map(person=><button className="ll-person-row" key={person.id} onClick={()=>openMessages('',person.id)}><Person person={person}/><MessageCircleMore size={17}/></button>):<p className="ll-empty">Active team members will appear here.</p>}</section>
++        <section className="ll-panel ll-groups"><header><div><h3>Group rooms</h3><p>Shared conversations and group calls.</p></div><button onClick={()=>openMessages('','','groups')}>View groups <ArrowRight size={15}/></button></header>{groups.length?groups.slice(0,6).map(g=><button className="ll-group" key={g.id} onClick={()=>openMessages(g.id)}><span className="ll-avatar thread"><Users size={18}/></span><span><strong>{g.title}</strong><small>{g.unread?g.unread+' unread':'Open conversation'}</small></span><ArrowRight size={17}/></button>):<p className="ll-empty">Create a group in Messages to bring the team together.</p>}</section>
++      </div>}
++    </>}
+   </div>;
+ }
+-
+ export default LabWorkspace;
+--- /dev/null
++++ b/fets-point/src/lab/lounge.css
+@@ -0,0 +1,93 @@
++.lab-space.lab-lounge{--lab-bg:#102c32;--lab-panel:#193c43;--lab-line:#41626a;--lab-line-soft:#36565e;--lab-text:#f5faf9;--lab-muted:#b6cbd0;--lab-cyan:#a7e2d1;--lab-violet:#a9dce1;--lab-pink:#f6cdaf;background:#102d34!important;color:#f5faf9!important;min-height:100%;padding:26px clamp(13px,3vw,38px) 70px;font:14px/1.5 Inter,Archivo,system-ui,sans-serif}
++.lab-lounge *{box-sizing:border-box}
++.lab-lounge :is(h1,h2,h3,p){margin:0;color:inherit;-webkit-text-fill-color:currentColor;background:none;text-shadow:none}
++.lab-lounge button{cursor:pointer;font:inherit;border:0;color:inherit}
++.lab-lounge :is(button,input):focus-visible{outline:3px solid #a7e2d1;outline-offset:3px}
++.ll-header{max-width:1500px;margin:0 auto 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
++.ll-title,.ll-nav,.ll-header-actions{display:flex;align-items:center;gap:9px}
++.ll-mark{width:53px;height:53px;display:grid;place-items:center;border-radius:16px;background:#bce5d6;color:#234a42;box-shadow:inset 0 1px 0 #fff9}
++.lab-lounge .ll-title h1{font:500 34px/1.08 Newsreader,Georgia,serif!important;color:#fff!important}
++.ll-title p{font-size:12px;color:#c4d8d5!important}
++.ll-nav{background:#21424a;border:1px solid #42606a;border-radius:12px;padding:4px}
++.ll-nav button,.ll-header-actions button{display:flex;align-items:center;justify-content:center;gap:7px;background:transparent;color:#c4d8d5;padding:10px 13px;border-radius:8px;font-weight:650;font-size:13px;white-space:nowrap}
++.ll-nav button[aria-current]{background:#aedccc;color:#183c36!important}
++.ll-nav b{border-radius:8px;color:#193a33;background:#f8d4b2;padding:2px 6px;font-size:10px}
++.ll-header-actions button{border:1px solid #507078;background:#24474e}
++.ll-header-actions kbd{display:flex;align-items:center;color:#c4d8d5;font-size:10px}
++.ll-hero{max-width:1500px;margin:0 auto 17px;position:relative;overflow:hidden;display:grid;grid-template-columns:1.1fr .65fr;gap:20px;padding:34px 35px 23px;background:linear-gradient(115deg,#1f534f,#224550 70%,#283f52);border:1px solid #537d79;border-radius:23px}
++.ll-status{display:inline-flex;gap:7px;align-items:center;color:#d5efe7;font-size:12px;font-weight:600}
++.ll-status i{width:8px;height:8px;border-radius:50%;background:#b7e8cc}
++.lab-lounge .ll-hero h2{font:500 clamp(32px,4vw,61px)/1.03 Newsreader,Georgia,serif!important;letter-spacing:-.8px;color:#fff!important;margin:13px 0}
++.ll-hero p{max-width:500px;color:#daebe9!important;font-size:14px;margin-bottom:20px}
++.lab-lounge .ll-primary{display:inline-flex;align-items:center;gap:10px;background:#d4f0df;color:#1d423b!important;padding:12px 15px;border-radius:11px;font-weight:700;min-height:45px}
++.ll-primary svg:last-child{margin-left:10px}
++.ll-hero-art{position:relative;min-height:190px;align-self:center;isolation:isolate}
++.ll-orbit{position:absolute;width:255px;height:147px;border:1px solid #a7d4c848;border-radius:50%;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-28deg)}
++.ll-orbit.two{transform:translate(-50%,-50%) rotate(29deg);width:260px}
++.ll-orbit.three{transform:translate(-50%,-50%) rotate(90deg);width:178px;height:150px}
++.ll-node{position:absolute;display:grid;place-items:center;border-radius:20px;color:#214a47;background:#cee7d9;box-shadow:0 12px 24px #071b2c44,inset 0 1px 1px #fff9;z-index:2}
++.ll-node.n1{width:91px;height:91px;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-6deg)}
++.ll-node.n2{width:62px;height:62px;top:10%;left:22%;background:#b6dcef;transform:rotate(-11deg)}
++.ll-node.n3{width:55px;height:55px;top:11%;right:15%;background:#f5cbaa;transform:rotate(11deg)}
++.ll-node.n4{width:66px;height:66px;bottom:1%;right:23%;background:#c6d4ed;transform:rotate(-9deg)}
++.ll-node.n5{width:38px;height:38px;bottom:12%;left:19%;background:#e3d3ad;border-radius:13px}
++.ll-statline{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;border-top:1px solid #a7d4c848;padding-top:16px}
++.ll-statline>div{display:flex;gap:11px;align-items:baseline}
++.ll-statline strong{font-size:28px;font-variant-numeric:tabular-nums;color:#eafbeb}
++.ll-statline span{color:#d3e6e3;font-size:12px}
++.ll-connect,.ll-columns{max-width:1500px;margin:0 auto 17px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
++.lab-lounge .ll-connect>button{display:flex;text-align:left;align-items:center;min-width:0;gap:13px;background:#21434a;padding:17px;border-radius:15px;border:1px solid #48666c}
++.ll-connect>button:hover,.ll-panel>button:hover{background:#2c5058}
++.ll-connect>button>span:nth-child(2){flex:1;min-width:0}
++.ll-connect strong,.ll-connect small,.ll-thread strong,.ll-thread small,.ll-person strong,.ll-person small,.ll-group strong,.ll-group small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.ll-connect strong{font-size:15px}.ll-connect small{font-size:12px;color:#c1d5d7;white-space:normal}
++.ll-tool-icon{height:49px;width:49px;border-radius:13px;display:grid;place-items:center;flex-shrink:0;color:#244c42;background:#b9e2cd}
++.ll-tool-icon.blue{background:#bdd9ee}.ll-tool-icon.peach{background:#f4cdb1}
++.ll-columns{grid-template-columns:1.25fr .9fr}
++.ll-panel{background:#193941;border:1px solid #41626a;border-radius:17px;padding:18px;min-width:0}
++.ll-panel header{display:flex;align-items:flex-start;justify-content:space-between;gap:9px;padding-bottom:12px;border-bottom:1px solid #385960}
++.lab-lounge .ll-panel h3{font:600 21px/1.2 Newsreader,Georgia,serif!important;color:#f6faf9!important}
++.ll-panel header p{font-size:12px;color:#bdd1d3!important;margin-top:4px}
++.ll-panel header button{display:flex;align-items:center;gap:5px;background:none;color:#bde5d6;font-size:12px;white-space:nowrap}
++.ll-panel>button{width:100%;display:flex;align-items:center;gap:10px;padding:11px 6px;text-align:left;border-bottom:1px solid #36565e;background:none;color:#fff;border-radius:7px}
++.ll-panel>button:last-child{border-bottom:0}.ll-thread>span:nth-child(2),.ll-group>span:nth-child(2),.ll-person-row>.ll-person{min-width:0;flex:1}
++.ll-thread strong,.ll-person strong,.ll-group strong{font-weight:650;font-size:13px;color:#f6faf9}
++.ll-thread small,.ll-person small,.ll-group small{color:#c1d5d7;font-size:11px;margin-top:3px}
++.ll-thread b{background:#bde5d6;color:#173c34;border-radius:9px;min-width:24px;text-align:center;padding:3px 5px}
++.ll-avatar{width:38px;height:38px;flex:0 0 38px;background:#bddbcf;border-radius:13px;display:grid;place-items:center;color:#1c493d;font-size:12px;font-weight:750;position:relative}
++.ll-avatar img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
++.ll-avatar i{position:absolute;width:10px;height:10px;border:2px solid #193941;border-radius:50%;background:#82969a;bottom:-2px;right:-2px}.ll-avatar i.online{background:#a4e4b7}
++.ll-avatar.thread{background:#c2d9e8;color:#294a62}
++.ll-person{display:flex;align-items:center;gap:10px;min-width:0}.ll-person>span:last-child{min-width:0}
++.ll-groups{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ll-groups header{grid-column:1/-1}.ll-groups>button{background:#23444b;border:1px solid #45646b;border-radius:10px;padding:12px}
++.ll-empty,.ll-error{padding:14px;color:#c5d9da!important}.ll-error{max-width:1500px;margin:0 auto;background:#29464b;border:1px solid #627e80;border-radius:15px;display:flex;justify-content:space-between;gap:10px;align-items:center}
++.ll-error button{background:#d1e8de;color:#24483e;padding:8px 12px;border-radius:8px;display:flex;gap:7px}
++.lab-lounge .ll-chat{max-width:1500px;margin:auto;border:1px solid #48676a;border-radius:18px;overflow:hidden;background:#183b43}
++.lab-lounge .ll-chat .tc-room.embedded{--ink:#edf8f5;--soft:#c9dddd;--faint:#a3bdbf;--green:#438a78;--green-2:#bce5d6;--warn:#ffc5bc}
++.lab-lounge .ll-chat .tc-shell{min-height:570px;height:calc(100dvh - 155px)}
++.lab-lounge .ll-chat .tc-side,.lab-lounge .ll-chat .tc-main,.lab-lounge .ll-chat .tc-panel{background:#193941}
++.lab-lounge .ll-chat .tc-msg.mine .tc-bubble,.lab-lounge .ll-chat .tc-primary,.lab-lounge .ll-chat .tc-send,.lab-lounge .ll-chat .tc-icon.solid{background:#2d7462;color:#fff}
++.lab-lounge .ll-chat .tc-chat.selected,.lab-lounge .ll-chat .tc-filters button[aria-pressed=true]{background:#416d65;color:#fff}
++.lab-lounge .ll-chat .tc-modal{background:#23444b;color:#fff}
++.lab-lounge .ll-chat .tc-day span,.lab-lounge .ll-chat .tc-call-log{background:#23444b}
++.lab-lounge .tc-embedded-alerts{margin:10px 12px 0;min-height:38px;border:1px solid #90b8aa;background:#294f51;color:#e1f5ea;border-radius:8px;display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px}
++@media(max-width:800px){.ll-header{gap:12px}.ll-nav{order:3;width:100%}.ll-nav button{flex:1}.ll-header-actions button span,.ll-header-actions kbd{display:none}.ll-header-actions button{width:41px;height:41px;padding:0}.ll-connect{grid-template-columns:1fr}.ll-columns{grid-template-columns:1fr}.ll-groups{grid-template-columns:1fr}.ll-hero{padding:22px 18px;grid-template-columns:1fr .45fr}.ll-hero-art{min-height:180px;transform:scale(.7)}.ll-statline>div{display:block}.ll-statline span{display:block;font-size:11px}.ll-connect>button{padding:12px}.ll-connect small{font-size:11px}}
++@media(max-width:500px){.ll-hero{display:block}.ll-hero-art{display:none}.ll-statline{margin-top:18px;gap:9px;display:grid}.ll-statline strong{font-size:24px}.ll-header{margin-bottom:14px}.ll-title .ll-mark{width:42px;height:42px}.lab-lounge .ll-title h1{font-size:29px!important}.ll-header-actions{gap:6px}.ll-nav button{min-height:42px}.ll-panel{padding:13px}.lab-lounge .ll-chat .tc-shell{height:calc(100dvh - 190px);min-height:530px}.lab-lounge .ll-chat{border-radius:13px}}
++
++
++/* Keep the composer in sight and every message action visible on phones. */
++.lab-lounge .ll-chat .tc-room.embedded{height:auto;min-height:0}
++.lab-lounge .ll-chat .tc-shell{height:calc(100dvh - 190px);min-height:440px}
++.lab-lounge .ll-chat .tc-msg-tools{background:#31545d!important;border:1px solid #638188;box-shadow:0 4px 12px #0d22294d}
++.lab-lounge .ll-chat .tc-msg-tools button{background:transparent!important;color:#e2f5ed!important;-webkit-text-fill-color:currentColor!important}
++.lab-lounge .ll-chat .tc-msg-tools button:hover{background:#54786e!important}
++.lab-lounge .ll-chat .tc-msg-tools button.active{color:#f6cdaf!important}
++.lab-lounge .ll-chat .tc-filters button{background:#24484f;color:#d3e6e3}
++@media(max-width:700px){
++ .lab-lounge .ll-chat .tc-shell{height:calc(100dvh - 240px);min-height:420px}
++ .lab-lounge .ll-chat .tc-room-head{flex-wrap:wrap;gap:8px;padding:9px 10px}
++ .lab-lounge .ll-chat .tc-room-title h2{max-width:100%;font-size:15px}
++ .lab-lounge .ll-chat .tc-room-actions{flex:1 1 100%;justify-content:space-between;gap:6px;padding-top:4px}
++ .lab-lounge .ll-chat .tc-room-actions .tc-icon{display:inline-grid!important;flex:1;min-width:38px;min-height:40px}
++ .lab-lounge .ll-chat .tc-room-actions .tc-icon[aria-label="Search in chat"],.lab-lounge .ll-chat .tc-room-actions .tc-icon[aria-label="Decisions and follow-ups"]{display:inline-grid!important}
++}
+--- /dev/null
++++ b/fets-point/src/desk-workspace/PersonalDesk.tsx
+@@ -0,0 +1,85 @@
++import React, {useEffect,useMemo,useState} from 'react';
++import {useQuery,useQueryClient} from '@tanstack/react-query';
++import {ArrowRight,Bookmark,CalendarDays,CheckCircle2,ClipboardList,Clock3,LampDesk,NotebookPen,RefreshCw,UserRound} from 'lucide-react';
++import {labRepository,type LabRepository} from '../lab/lab-repository';
++import {summariseLab,type LabSnapshot} from '../lab/lab-model';
++import type {DeskJournal,DeskRepository} from '../redesign/desk-data';
++import {indiaDay} from './model';
++import './personal-desk.css';
++
++export type DeskSection='overview'|'applications'|'time';
++export type DeskIdentity={profileId:string;userId:string;name:string;branch:string;position?:string;avatar?:string};
++type Props={identity:DeskIdentity;initialSection?:DeskSection;navigate:(page:string)=>void;openConversation:(id:string)=>void;renderApplications:()=>React.ReactNode;renderTime:()=>React.ReactNode;repository?:LabRepository;journalRepository?:DeskRepository;now?:Date};
++const blank:LabSnapshot={conversations:[],people:[],work:[],saved:[]};
++const dateLabel=(day:string)=>new Date(day+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'});
++function Journal({repo,userId,day}:{repo:DeskRepository;userId:string;day:string}){
++  const [value,setValue]=useState<DeskJournal>({note:'',mood:''});
++  const [version,setVersion]=useState<number|null>(null);
++  const [status,setStatus]=useState<'loading'|'ready'|'saving'|'saved'|'error'|'conflict'>('loading');
++  const [loaded,setLoaded]=useState(false);
++  const [dirty,setDirty]=useState(false);
++  const [retry,setRetry]=useState(0);
++  useEffect(()=>{let alive=true;setStatus('loading');setLoaded(false);repo.loadJournal(userId,day).then(row=>{if(alive){setValue(row?.value||{note:'',mood:''});setVersion(row?.version??null);setDirty(false);setLoaded(true);setStatus('ready');}},()=>{if(alive)setStatus('error');});return()=>{alive=false;};},[repo,userId,day,retry]);
++  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
++  async function save(){
++    if(!loaded||!dirty||status==='saving'||status==='conflict')return;
++    setStatus('saving');
++    try{const saved=await repo.saveJournal(userId,day,value,version);setVersion(saved.version);setDirty(false);setStatus('saved');}
++    catch(e:any){setStatus(e?.code==='40001'?'conflict':'error');}
++  }
++  return <section className="pdesk-card pdesk-journal"><header><div><span className="pdesk-icon notes"><NotebookPen size={20}/></span><div><h2>Today's notebook</h2><p>Private to your account</p></div></div><time>{dateLabel(day)}</time></header>
++    <textarea aria-label="Personal note" maxLength={2000} rows={5} disabled={!loaded||status==='saving'} placeholder="What needs your attention today?" value={value.note} onChange={e=>{setValue(v=>({...v,note:e.target.value}));setDirty(true);if(status==='saved')setStatus('ready');}}/>
++    <footer><span role="status">{status==='loading'?'Loading note…':status==='saving'?'Saving…':status==='saved'?'Saved to your account':status==='conflict'?'Changed on another device. Copy your draft before reloading.':status==='error'?'Could not sync. The current draft is still here.':dirty?'Unsaved changes':'Only you can view this note.'}</span><button className="pdesk-button" disabled={!loaded||!dirty||status==='saving'||status==='conflict'} onClick={()=>void save()}>Save note</button>{(status==='conflict'||(!loaded&&status==='error'))&&<button onClick={()=>{if(!dirty||window.confirm('Discard the unsaved draft and load the latest saved note?'))setRetry(x=>x+1);}}>Reload</button>}</footer>
++  </section>;
++}
++export function PersonalDesk({identity,initialSection='overview',navigate,openConversation,renderApplications,renderTime,repository=labRepository,journalRepository,now}:Props){
++  const [section,setSection]=useState<DeskSection>(initialSection);
++  const [taskFilter,setTaskFilter]=useState<'all'|'due'>('all');
++  const [saving,setSaving]=useState<string|null>(null);
++  const [actionError,setActionError]=useState('');
++  const qc=useQueryClient();
++  const today=indiaDay(now);
++  const data=useQuery({queryKey:['lab-snapshot',identity.profileId],enabled:!!identity.profileId,queryFn:()=>repository.load(identity.profileId),refetchInterval:60000});
++  const snap=data.data||blank;
++  const summary=useMemo(()=>summariseLab(snap,identity.profileId),[snap,identity.profileId]);
++  const due=summary.myOpenWork.filter(i=>i.dueDate&&i.dueDate<=today);
++  const tasks=taskFilter==='due'?due:summary.myOpenWork;
++  const branch=identity.branch&&identity.branch.toLowerCase()!=='global'?identity.branch.charAt(0).toUpperCase()+identity.branch.slice(1):'FETS';
++  useEffect(()=>setSection(initialSection),[initialSection]);
++  const open=(next:DeskSection)=>{setSection(next);navigate(next==='overview'?'desk':next==='applications'?'desk-applications':'desk-time');};
++  const isReady=!!identity.profileId;
++  async function finish(id:string){
++    if(saving||!summary.myOpenWork.some(i=>i.id===id))return;
++    setSaving(id);setActionError('');
++    try{await repository.completeWork(id,true);qc.setQueryData<LabSnapshot>(['lab-snapshot',identity.profileId],old=>old?{...old,work:old.work.map(w=>w.id===id?{...w,status:'done'}:w)}:old);await Promise.all([qc.invalidateQueries({queryKey:['chat-work']}),qc.invalidateQueries({queryKey:['lab-snapshot',identity.profileId]})]);}
++    catch{setActionError('That action could not be updated. Try again.');}
++    finally{setSaving(null);}
++  }
++  return <div className="personal-desk" aria-label="My Desk">
++    <header className="pdesk-head">
++      <div className="pdesk-head-title"><span className="pdesk-head-mark"><LampDesk size={27}/></span><div><h1>My Desk</h1><p>Your own work space</p></div></div>
++      <nav aria-label="My Desk sections">{([['overview','Overview',UserRound],['applications','Applications',ClipboardList],['time','My time',Clock3]] as const).map(([key,label,Icon])=><button key={key} aria-current={section===key?'page':undefined} onClick={()=>open(key)}><Icon size={16}/>{label}</button>)}</nav>
++      <span className="pdesk-date"><CalendarDays size={17}/>{new Date(today+'T12:00:00Z').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'long',timeZone:'Asia/Kolkata'})}</span>
++    </header>
++    {!isReady?<section className="pdesk-card" role="status">Waiting for your signed-in staff profile.</section>:<>
++    <div hidden={section!=='overview'} className="pdesk-overview">
++      <section className="pdesk-hero"><div className="pdesk-welcome"><div className="pdesk-avatar">{identity.avatar?<img src={identity.avatar} alt=""/>:identity.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()}</div><div><p>{branch}{identity.position?' · '+identity.position:''}</p><h2>Welcome, {identity.name.trim().split(/\s+/)[0]||'there'}.</h2><p>Your applications, time records and priorities, all in one place.</p></div></div><div className="pdesk-summary"><button onClick={()=>{setTaskFilter('all');document.getElementById('my-desk-actions')?.scrollIntoView({block:'nearest'});}}><strong>{data.isError||data.isLoading?'—':summary.myOpenWork.length}</strong><span>Open actions</span></button><button onClick={()=>{setTaskFilter('due');document.getElementById('my-desk-actions')?.scrollIntoView({block:'nearest'});}}><strong>{data.isError||data.isLoading?'—':due.length}</strong><span>Due today or earlier</span></button><button onClick={()=>document.getElementById('my-desk-saved')?.scrollIntoView({block:'nearest'})}><strong>{data.isError||data.isLoading?'—':summary.saved}</strong><span>Saved messages</span></button></div></section>
++      <div className="pdesk-shortcuts">
++        <button onClick={()=>open('applications')}><span className="pdesk-icon leave"><ClipboardList size={25}/></span><span><strong>Leave & applications</strong><small>Leave, shift swaps, overtime, TOIL, expenses and status</small></span><ArrowRight size={19}/></button>
++        <button onClick={()=>open('time')}><span className="pdesk-icon time"><Clock3 size={25}/></span><span><strong>My time</strong><small>Your attendance, shifts and time off</small></span><ArrowRight size={19}/></button>
++      </div>
++      <div className="pdesk-columns">
++        <section className="pdesk-card pdesk-actions" id="my-desk-actions"><header><div><span className="pdesk-icon tasks"><CheckCircle2 size={20}/></span><div><h2>My action list</h2><p>Follow-ups assigned to you in team conversations</p></div></div></header>
++          <div className="pdesk-filters"><button aria-pressed={taskFilter==='all'} onClick={()=>setTaskFilter('all')}>All open</button><button aria-pressed={taskFilter==='due'} onClick={()=>setTaskFilter('due')}>Due today & overdue</button></div>
++          {actionError&&<p className="pdesk-alert" role="alert">{actionError}</p>}
++          {data.isError?<div className="pdesk-alert" role="alert">Unable to load your actions. <button onClick={()=>void data.refetch()}><RefreshCw size={14}/> Retry</button></div>:data.isLoading?<p role="status" className="pdesk-empty">Loading your actions…</p>:tasks.length?tasks.map(item=><div className="pdesk-task" key={item.id}><button className="pdesk-check" aria-label={'Complete '+item.title} disabled={!!saving} onClick={()=>void finish(item.id)}><CheckCircle2 size={22}/></button><div><strong>{item.title}</strong><small>{item.conversationTitle}</small><span className={item.dueDate&&item.dueDate<today?'pdesk-overdue':''}>{item.dueDate?item.dueDate<today?'Overdue · '+dateLabel(item.dueDate):item.dueDate===today?'Due today':dateLabel(item.dueDate):'No due date'}</span></div><button className="pdesk-conversation" aria-label={'Open conversation for '+item.title} onClick={()=>openConversation(item.conversationId)}><ArrowRight size={18}/></button></div>):<div className="pdesk-empty"><CheckCircle2 size={26}/><strong>{taskFilter==='due'?'Nothing due today.':'Your action list is clear.'}</strong><p>Follow-ups assigned to you from the Lab appear here.</p></div>}
++        </section>
++        <section className="pdesk-card pdesk-saved" id="my-desk-saved"><header><div><span className="pdesk-icon saved"><Bookmark size={20}/></span><div><h2>Saved messages</h2><p>Useful messages you kept from the Lab</p></div></div></header>{data.isError?<p className="pdesk-empty">Saved messages unavailable.</p>:data.isLoading?<p className="pdesk-empty">Loading saved messages…</p>:snap.saved.length?snap.saved.map(item=><button key={item.id} onClick={()=>openConversation(item.conversationId)}><strong>{item.content||'Saved message'}</strong><small>{item.senderName} · {item.conversationTitle}</small><ArrowRight size={16}/></button>):<p className="pdesk-empty">Save a useful message from a conversation to see it here.</p>}</section>
++        {journalRepository&&identity.userId&&<Journal key={identity.userId+today} repo={journalRepository} userId={identity.userId} day={today}/>}
++      </div>
++    </div>
++    {section==='applications'&&<section className="pdesk-detail lab-applications-surface" aria-label="Staff applications">{renderApplications()}</section>}
++    {section==='time'&&<section className="pdesk-detail" aria-label="My time">{renderTime()}</section>}
++    </>}
++  </div>;
++}
+--- /dev/null
++++ b/fets-point/src/desk-workspace/PersonalDesk.test.tsx
+@@ -0,0 +1,34 @@
++import React from 'react';
++import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
++import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
++import {afterEach,it,expect,vi} from 'vitest';
++import {PersonalDesk} from './PersonalDesk';
++import type {LabSnapshot} from '../lab/lab-model';
++afterEach(cleanup);
++const snapshot:LabSnapshot={conversations:[],people:[],work:[
++{id:'a',conversationId:'c1',conversationTitle:'Group',kind:'follow_up',title:'My task',ownerId:'me',dueDate:'2026-12-20',status:'open',createdAt:'2026-12-20'},
++{id:'b',conversationId:'c1',conversationTitle:'Group',kind:'follow_up',title:'Other task',ownerId:'other',dueDate:'2026-12-20',status:'open',createdAt:'2026-12-20'},
++{id:'c',conversationId:'c1',conversationTitle:'Group',kind:'follow_up',title:'Next task',ownerId:'me',dueDate:'2027-01-01',status:'open',createdAt:'2026-12-20'}],
++saved:[{id:'s',messageId:'m',conversationId:'c1',conversationTitle:'Group',content:'Saved useful note',senderName:'Team',createdAt:'2026-12-20'}]};
++function setup(extra:Partial<React.ComponentProps<typeof PersonalDesk>>={}){
++ const props={identity:{profileId:'me',userId:'auth',name:'Current Staff',branch:'cochin'},navigate:vi.fn(),openConversation:vi.fn(),renderApplications:()=> <form aria-label="Leave form"/>,renderTime:()=> <section aria-label="Time records"/>,repository:{load:vi.fn().mockResolvedValue(snapshot),completeWork:vi.fn().mockResolvedValue(undefined)},now:new Date('2026-12-26T03:00:00Z'),...extra};
++ render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><PersonalDesk {...props}/></QueryClientProvider>);return props;
++}
++it('shows only my actions, saved messages and real due priorities',async()=>{
++ const p=setup();expect(await screen.findByText('My task')).toBeInTheDocument();expect(screen.queryByText('Other task')).toBeNull();expect(screen.getByText('Next task')).toBeInTheDocument();
++ fireEvent.click(screen.getByRole('button',{name:'Due today & overdue'}));expect(screen.queryByText('Next task')).toBeNull();expect(screen.getByText('My task')).toBeInTheDocument();
++ fireEvent.click(screen.getByRole('button',{name:/Saved useful note/}));expect(p.openConversation).toHaveBeenCalledWith('c1');
++});
++it('retains request and time tools through independent chat data errors',async()=>{
++ const p=setup({repository:{load:vi.fn().mockRejectedValue(new Error('offline')),completeWork:vi.fn()}});
++ await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:/Leave & applications/}));expect(screen.getByRole('form',{name:'Leave form'})).toBeInTheDocument();expect(p.navigate).toHaveBeenCalledWith('desk-applications');
++ fireEvent.click(screen.getByRole('button',{name:'My time',exact:true}));expect(screen.getByRole('region',{name:'Time records'})).toBeInTheDocument();
++});
++it('updates only a verified personal action and never hides a failed save',async()=>{
++ let state=structuredClone(snapshot);const completeWork=vi.fn(async(id:string)=>{state={...state,work:state.work.map(w=>w.id===id?{...w,status:'done'}:w)};});
++ setup({repository:{load:async()=>state,completeWork}});fireEvent.click(await screen.findByRole('button',{name:'Complete My task'}));await waitFor(()=>expect(screen.queryByText('My task')).toBeNull());expect(completeWork).toHaveBeenCalledWith('a',true);
++});
++it('loads and saves a private notebook through the existing owner-scoped repository',async()=>{
++ const repo={loadJournal:vi.fn().mockResolvedValue({value:{note:'Existing',mood:'calm'},version:2}),saveJournal:vi.fn().mockResolvedValue({value:{note:'Updated',mood:'calm'},version:3})} as any;
++ setup({journalRepository:repo});const note=await screen.findByRole('textbox',{name:'Personal note'});await waitFor(()=>expect(note).toHaveValue('Existing'));fireEvent.change(note,{target:{value:'Updated'}});fireEvent.click(screen.getByRole('button',{name:'Save note'}));await waitFor(()=>expect(repo.saveJournal).toHaveBeenCalledWith('auth','2026-12-26',{note:'Updated',mood:'calm'},2));expect(await screen.findByText('Saved to your account')).toBeInTheDocument();
++});
+--- /dev/null
++++ b/fets-point/src/desk-workspace/personal-desk.css
+@@ -0,0 +1,71 @@
++.personal-desk{--pdesk-ink:#433829;--pdesk-muted:#665b4d;--pdesk-line:#e3d8c6;--pdesk-accent:#72512e;box-sizing:border-box;background:#f5f1e9!important;color:var(--pdesk-ink)!important;min-height:100%;padding:28px clamp(14px,3vw,40px) 70px;font:14px/1.5 Inter,Archivo,system-ui,sans-serif}
++.personal-desk *{box-sizing:border-box}
++.personal-desk :is(h1,h2,p){margin:0}
++.personal-desk :is(button,textarea){font:inherit}
++.personal-desk button{cursor:pointer}
++.personal-desk :is(button,textarea,input,select):focus-visible{outline:3px solid #9c784a;outline-offset:2px}
++.personal-desk button:disabled{opacity:.5;cursor:default}
++.pdesk-head{max-width:1500px;margin:0 auto 20px;display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap}
++.pdesk-head-title{display:flex;gap:12px;align-items:center}.pdesk-head-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#ded1b9;color:#715131;box-shadow:inset 0 1px 0 #fff}
++.personal-desk .pdesk-head-title h1{font:500 35px/1.1 Newsreader,Georgia,serif!important;color:#433829!important;-webkit-text-fill-color:currentColor!important;background:none!important}
++.pdesk-head-title p{color:var(--pdesk-muted)!important;font-size:12px}
++.pdesk-head nav{display:flex;gap:4px;padding:4px;background:#e9e0d0;border:1px solid #d8cbb6;border-radius:12px}
++.pdesk-head nav button{display:flex;gap:7px;align-items:center;justify-content:center;min-height:40px;padding:9px 18px;border:0;border-radius:8px;background:transparent;color:#685640;font-size:13px;font-weight:600;white-space:nowrap}
++.pdesk-head nav button[aria-current]{background:#755633;color:#fff}
++.pdesk-date{display:flex;gap:8px;align-items:center;color:#665b4d;font-size:13px;font-weight:600}
++.pdesk-overview{max-width:1500px;margin:auto}.pdesk-overview[hidden]{display:none!important}
++.pdesk-hero{background:linear-gradient(110deg,#f4e6cf,#f9f2e4 62%,#e8d4b6);border:1px solid #d9c6a9;border-radius:20px;padding:25px 28px;display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:16px;box-shadow:0 4px 12px #5945270a}
++.pdesk-welcome{display:flex;gap:17px;align-items:center;min-width:0;flex:1}
++.pdesk-avatar{width:68px;height:68px;flex:0 0 68px;border-radius:24px;background:#af8b59;color:#fff;display:grid;place-items:center;font:600 25px Newsreader,Georgia,serif;box-shadow:inset 0 1px 2px #fff4}
++.pdesk-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
++.personal-desk .pdesk-welcome h2{font:500 clamp(28px,3.6vw,47px)/1.1 Newsreader,Georgia,serif!important;color:#4d3926!important;-webkit-text-fill-color:currentColor!important;background:none!important;margin:5px 0 6px}
++.pdesk-welcome p{color:#665440!important;font-size:13px}
++.pdesk-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
++.personal-desk .pdesk-summary button{background:#fff9ef;border:1px solid #ddcdb5;padding:13px 15px;border-radius:13px;text-align:left;min-height:90px;color:#5a412a}
++.pdesk-summary strong{font-size:29px;font-weight:650;font-variant-numeric:tabular-nums;display:block}
++.pdesk-summary span{font-size:11px;font-weight:600;color:#665440}
++.pdesk-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 17px}
++.pdesk-shortcuts>button{background:#fffcf7;border:1px solid var(--pdesk-line);border-radius:15px;padding:17px;display:flex;align-items:center;gap:13px;text-align:left;color:var(--pdesk-ink)}
++.pdesk-shortcuts>button:hover,.pdesk-card button:not(:disabled):hover{filter:brightness(.97)}
++.pdesk-shortcuts>button>span:nth-child(2){flex:1}
++.pdesk-shortcuts strong,.pdesk-shortcuts small{display:block}.pdesk-shortcuts strong{font-size:17px;color:var(--pdesk-ink);font-weight:650}
++.pdesk-shortcuts small{font-size:12px;color:var(--pdesk-muted);margin-top:4px}
++.pdesk-icon{width:43px;height:43px;display:grid;place-items:center;border-radius:12px;flex:0 0 43px;background:#ebdfc9;color:#78542e}
++.pdesk-icon.leave{background:#e8d8bd}.pdesk-icon.time{background:#d8e6e2;color:#365e53}.pdesk-icon.tasks{background:#dfe7cf;color:#4f673c}.pdesk-icon.saved{background:#e2dbea;color:#665079}.pdesk-icon.notes{background:#f3e1c1;color:#7c5830}
++.pdesk-columns{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start}
++.pdesk-card{background:#fffcf7;border:1px solid var(--pdesk-line);padding:18px 20px;border-radius:15px;color:var(--pdesk-ink);min-width:0}
++.pdesk-card>header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:17px}
++.pdesk-card>header>div{display:flex;gap:10px;align-items:center;min-width:0}
++.personal-desk .pdesk-card h2{font:600 23px/1.2 Newsreader,Georgia,serif!important;color:var(--pdesk-ink)!important;-webkit-text-fill-color:currentColor!important;background:none!important}
++.personal-desk .pdesk-card header p{font-size:12px;color:var(--pdesk-muted)!important;margin-top:3px}
++.pdesk-card time{font-size:12px;color:var(--pdesk-muted);white-space:nowrap}
++.pdesk-filters{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
++.pdesk-filters button{border:1px solid #e1d6c4;border-radius:7px;background:#f4eee3;color:#66543e;padding:7px 12px;font-size:12px;font-weight:600;min-height:36px}
++.pdesk-filters button[aria-pressed=true]{background:#755633;color:#fff}
++.pdesk-task{display:flex;align-items:center;gap:12px;border-top:1px solid var(--pdesk-line);padding:12px 0}
++.pdesk-task>div{flex:1;min-width:0}
++.pdesk-task strong,.pdesk-task small,.pdesk-task div span{display:block;overflow-wrap:anywhere}
++.pdesk-task strong{font-size:13px;color:#433829}.pdesk-task small{font-size:11px;color:#665b4d;margin:3px 0}.pdesk-task div span{font-size:11px;color:#665b4d}.pdesk-task div span.pdesk-overdue{color:#a04c36;font-weight:650}
++.pdesk-check,.pdesk-conversation{display:grid;place-items:center;background:transparent;border:1px solid #d3c6ae;color:#735632;border-radius:8px;min-width:38px;height:38px}
++.pdesk-check svg{color:#657449}
++.pdesk-saved>button{width:100%;text-align:left;border:1px solid #e3d8c6;border-radius:10px;padding:13px;margin-top:8px;background:#f6f0e5;color:var(--pdesk-ink);display:grid;grid-template-columns:1fr auto;gap:4px 10px}
++.pdesk-saved>button strong{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;grid-column:1}
++.pdesk-saved>button small{font-size:11px;color:var(--pdesk-muted);grid-column:1}
++.pdesk-saved>button svg{grid-column:2;grid-row:1/3;align-self:center}
++.pdesk-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;color:var(--pdesk-muted)!important;padding:25px 10px;margin:0;font-size:12px}
++.pdesk-empty strong{font-size:14px;color:#433829}
++.pdesk-alert{background:#fff0e8;color:#8c422b!important;padding:10px 12px;border:1px solid #e8c9b8;border-radius:8px;font-size:12px}
++.pdesk-alert button{border:0;background:none;color:#8c422b;display:inline-flex;align-items:center;gap:5px}
++.pdesk-journal{grid-column:1/-1}
++.pdesk-journal textarea{width:100%;border:1px solid #d7cab1;background:#fffefb;color:#433829!important;-webkit-text-fill-color:currentColor!important;border-radius:10px;padding:12px;resize:vertical;min-height:100px}
++.pdesk-journal footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
++.pdesk-journal footer span{font-size:12px;color:var(--pdesk-muted)}
++.personal-desk .pdesk-button{border:0;background:#755633;color:#fff;border-radius:8px;padding:9px 16px;font-weight:600}
++.personal-desk .pdesk-detail{max-width:1500px;margin:0 auto;color:#23354b;background:#fffdf9;border:1px solid #e3d8c6;border-radius:18px;padding:clamp(12px,2.8vw,28px);min-width:0}
++.personal-desk .pdesk-detail.lab-applications-surface{--ink:#23354b;--ink-2:#3f5065;--ink-3:#53647a;--ink-4:#53647a}
++.personal-desk .pdesk-detail .pd-request-tabs button:not([aria-pressed=true]){color:#4f5869!important}
++@media(max-width:850px){.pdesk-head{gap:12px}.pdesk-head nav{order:3;width:100%}.pdesk-head nav button{flex:1;padding:8px}.pdesk-hero{flex-direction:column;align-items:stretch;padding:20px}.pdesk-summary{gap:8px}.personal-desk .pdesk-summary button{min-height:80px;padding:10px}.pdesk-columns{grid-template-columns:1fr}.pdesk-journal{grid-column:auto}}
++@media(max-width:500px){.personal-desk{padding:18px 12px 60px}.pdesk-head-title h1{font-size:29px!important}.pdesk-head-mark{width:40px;height:40px}.pdesk-date{font-size:10px;gap:4px}.pdesk-date svg{width:13px}.pdesk-head nav button{font-size:11px;gap:4px}.pdesk-head nav button svg{width:14px}.pdesk-hero{padding:15px}.pdesk-welcome{gap:11px}.pdesk-avatar{width:47px;height:47px;flex-basis:47px;border-radius:15px;font-size:20px}.pdesk-welcome p{font-size:11px}.pdesk-summary strong{font-size:24px}.pdesk-summary span{font-size:10px}.pdesk-shortcuts{grid-template-columns:1fr;gap:10px}.pdesk-shortcuts>button{padding:13px}.pdesk-shortcuts strong{font-size:15px}.pdesk-card{padding:14px}.personal-desk .pdesk-card h2{font-size:21px!important}.pdesk-journal textarea{font-size:16px}}
++
++.personal-desk .pdesk-card h2,.personal-desk .pdesk-shortcuts strong,.personal-desk .pdesk-saved>button strong{color:var(--pdesk-ink)!important;-webkit-text-fill-color:currentColor!important}
++.personal-desk .pdesk-card header p,.personal-desk .pdesk-shortcuts small,.personal-desk .pdesk-head-title p,.personal-desk .pdesk-journal footer span{color:var(--pdesk-muted)!important;-webkit-text-fill-color:currentColor!important}
