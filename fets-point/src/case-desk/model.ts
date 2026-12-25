@@ -188,6 +188,7 @@ export type CaseRow = {
   user_id: string;
   assigned_to?: string | null;
   created_at: string;
+  updated_at?: string|null;
   metadata?: Record<string, any> | null;
 };
 export function filterCases(

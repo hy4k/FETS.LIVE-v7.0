@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../hooks/useAuth";
-import { isMithunEmail } from "../utils/authUtils";
+
 import { CaseComposer } from "./CaseComposer";
 import {
   availableBranches,
@@ -73,7 +73,8 @@ type Repository = {
   list: (branch: string) => Promise<CaseRow[]>;
   create: (row: ReturnType<typeof draftPayload>) => Promise<CaseRow>;
   comments: (id: string) => Promise<Comment[]>;
-  update: (id: string, patch: Record<string, any>) => Promise<CaseRow>;
+  update: (id: string, patch: Record<string, any>, revision?: string|null) => Promise<CaseRow>;
+  people?: () => Promise<Record<string,string>>;
   comment: (
     id: string,
     user: string,
@@ -84,15 +85,19 @@ type Repository = {
 };
 const repository: Repository = {
   async list(branch) {
-    let q = supabase
-      .from("incidents")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(1000);
-    if (branch !== "global") q = q.eq("branch_location", branch);
-    const { data, error } = await q;
-    if (error) throw Error(error.message);
-    return data || [];
+    const all:CaseRow[]=[];
+    for(let offset=0;;offset+=500){
+      let q=supabase.from("incidents").select("*").order("created_at",{ascending:false}).order("id").range(offset,offset+499);
+      if(branch!=="global")q=q.eq("branch_location",branch);
+      const {data,error}=await q;
+      if(error||!Array.isArray(data))throw Error("Could not load case records.");
+      all.push(...data);if(data.length<500)return all;
+    }
+  },
+  async people(){
+    const {data,error}=await supabase.from("staff_profiles").select("user_id,full_name").limit(1000);
+    if(error) return {};
+    return Object.fromEntries((data||[]).filter((p:any)=>p.user_id).map((p:any)=>[p.user_id,p.full_name]));
   },
   async create(row) {
     const { data, error } = await supabase
@@ -130,23 +135,18 @@ const repository: Repository = {
     );
   },
   async comments(id) {
-    const { data, error } = await supabase
-      .from("incident_comments")
-      .select("id,body,author_full_name,created_at")
-      .eq("incident_id", id)
-      .order("created_at", { ascending: true });
-    if (error) throw Error(error.message);
-    return data || [];
+    const all:Comment[]=[];
+    for(let offset=0;;offset+=500){
+      const {data,error}=await supabase.from("incident_comments").select("id,body,author_full_name,created_at").eq("incident_id",id).order("created_at",{ascending:true}).order("id").range(offset,offset+499);
+      if(error||!Array.isArray(data))throw Error("Could not load updates.");
+      all.push(...data); if(data.length<500)return all;
+    }
   },
-  async update(id, patch) {
-    const { data, error } = await supabase
-      .from("incidents")
-      .update(patch)
-      .eq("id", id)
-      .select("*")
-      .single();
-    if (error || !data)
-      throw Error("Update was not confirmed. Refresh and try again.");
+  async update(id, patch, revision) {
+    let q=supabase.from("incidents").update({...patch,updated_at:new Date().toISOString()}).eq("id",id);
+    q=revision?q.eq("updated_at",revision):q.is("updated_at",null);
+    const {data,error}=await q.select("*").maybeSingle();
+    if(error||!data)throw Error("This case may have changed elsewhere. Refresh before saving.");
     return data;
   },
   async comment(id, user, name, body) {
@@ -193,6 +193,7 @@ export function CaseDeskView({
   home,
   admin,
   delegated = false,
+  verifiedBranches,
   userId,
   name,
   onBack,
@@ -202,12 +203,15 @@ export function CaseDeskView({
   home: string;
   admin: boolean;
   delegated?: boolean;
+  verifiedBranches?: string[];
   userId: string;
   name: string;
   onBack: () => void;
   repo?: Repository;
 }) {
   const [rows, setRows] = useState<CaseRow[]>([]);
+  const [people,setPeople]=useState<Record<string,string>>({});
+  useEffect(()=>{let active=true;if(repo.people&&userId)repo.people().then(v=>{if(active)setPeople(v)}).catch(()=>{});return()=>{active=false}},[repo,userId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -235,7 +239,8 @@ export function CaseDeskView({
   const scopeRef = useRef(0);
   const threadRef = useRef(0);
   const actionLock = useRef(false);
-  const allowed = availableBranches(branch, delegated ? branch : home, admin);
+  const writable = verifiedBranches || availableBranches("global", delegated ? branch : home, admin).concat(admin?[]:[delegated?branch:home]);
+  const allowed = verifiedBranches ? (branch==="global"?verifiedBranches:verifiedBranches.filter(b=>b===branch)) : availableBranches(branch, delegated ? branch : home, admin);
   const canCreate = !!userId && allowed.length > 0;
   const load = useCallback(async () => {
     const epoch = ++scopeRef.current;
@@ -272,9 +277,7 @@ export function CaseDeskView({
   const canWrite =
     !!selected &&
     !!userId &&
-    (admin ||
-      selected.branch_location === home ||
-      (delegated && selected.branch_location === branch)) &&
+    writable.includes(selected.branch_location) &&
     (!selected.metadata?.delete_requested || admin);
   const loadThread = useCallback(async () => {
     let epoch = ++threadRef.current;
@@ -351,7 +354,7 @@ export function CaseDeskView({
     if (!selected || !canWrite) return;
     const id = selected.id;
     run(async () => {
-      const updated = await repo.update(id, p);
+      const updated = await repo.update(id, {...p,...(p.status==="closed"?{completed_at:new Date().toISOString()}:p.status==="open"?{completed_at:null}:{})},selected.updated_at);
       setRows((r) => r.map((x) => (x.id === id ? updated : x)));
       setNotice(msg);
       if (p.title !== undefined) setEditing(false);
@@ -631,7 +634,7 @@ export function CaseDeskView({
           })}
           {!rows.length && <p>No cases to analyse.</p>}
           <small>
-            Overview of the latest {rows.length} accessible cases (up to 1,000).
+            Overview of the latest {rows.length} accessible cases.
           </small>
         </section>
       ) : (
@@ -741,7 +744,7 @@ export function CaseDeskView({
               )}
             </div>
             <small className="cd-queue-foot">
-              Latest {rows.length} accessible cases · up to 1,000
+              {rows.length} accessible cases
             </small>
           </aside>
           <article className="cd-detail">
@@ -818,7 +821,7 @@ export function CaseDeskView({
                     {selected.assigned_to === userId
                       ? "Assigned to you"
                       : selected.assigned_to
-                      ? "Assigned to a staff member"
+                      ? "Assigned to "+(people[selected.assigned_to]||"staff member")
                       : "Unassigned"}
                   </p>
                 </header>
@@ -862,7 +865,7 @@ export function CaseDeskView({
                         <>
                           <button
                             className="cd-secondary"
-                            disabled={busy || selected.assigned_to === userId}
+                            disabled={busy || !!selected.assigned_to}
                             onClick={() =>
                               patch(
                                 { assigned_to: userId, status: "in_progress" },
@@ -907,6 +910,7 @@ export function CaseDeskView({
                           </button>
                         </>
                       )}
+                      {normalizedStatus(selected.status)==="closed"&&<button className="cd-secondary" disabled={busy} onClick={()=>patch({status:"open"},"Case reopened.")}>Reopen</button>}
                       {selected.metadata?.delete_requested
                         ? admin && (
                             <button
@@ -1036,56 +1040,12 @@ export function CaseDeskView({
     </section>
   );
 }
-export function CaseDesk({
-  branch,
-  setActive,
-}: {
-  branch: string;
-  setActive: (v: string) => void;
-}) {
-  const { profile, user } = useAuth();
-  const [grant, setGrant] = useState("");
-  const admin =
-    profile?.role === "super_admin" || isMithunEmail(profile?.email);
-  const grantKey = `${user?.id || ""}:${profile?.id || ""}:${branch}`;
-  useEffect(() => {
-    let active = true;
-    setGrant("");
-    if (
-      !user?.id ||
-      !profile?.id ||
-      admin ||
-      branch === "global" ||
-      branch === profile?.branch_assigned
-    )
-      return;
-    const now = new Date().toISOString();
-    supabase
-      .from("staff_branch_delegations")
-      .select("id")
-      .eq("profile_id", profile.id)
-      .eq("allowed_branch", branch)
-      .lte("start_date", now)
-      .gte("end_date", now)
-      .limit(1)
-      .then(({ data, error }: any) => {
-        if (active && !error && data?.length) setGrant(grantKey);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [grantKey, admin, profile?.branch_assigned]);
-  return (
-    <CaseDeskView
-      key={`${user?.id || ""}:${branch}`}
-      branch={branch}
-      home={profile?.branch_assigned || ""}
-      admin={admin}
-      delegated={grant === grantKey}
-      userId={user?.id || ""}
-      name={profile?.full_name || "Staff"}
-      onBack={() => setActive("live")}
-    />
-  );
+export function CaseDesk({branch,setActive}:{branch:string;setActive:(v:string)=>void}) {
+ const {user}=useAuth();
+ const [state,setState]=useState<{key:string;data:any;error:string}>({key:"",data:null,error:""});
+ const key=user?.id||"";
+ useEffect(()=>{let active=true;setState({key,data:null,error:""});if(key)supabase.rpc("fets_case_access").then(({data,error}:any)=>{if(active)setState({key,data:error?null:data,error:error?"Case access could not be verified. Reload or contact management.":""})}).catch(()=>{if(active)setState({key,data:null,error:"Case access could not be verified."})});return()=>{active=false}},[key]);
+ if(!key||state.key!==key||(!state.data&&!state.error))return <div className="cd-root">Checking case access…</div>;
+ if(state.error||!state.data?.can_read)return <div className="cd-root"><button className="cd-back" onClick={()=>setActive("live")}>Back to Operations hub</button><p>{state.error||"This account does not have verified staff access to cases."}</p></div>;
+ return <CaseDeskView key={key+":"+branch} branch={branch} home="" admin={state.data.admin===true} verifiedBranches={Array.isArray(state.data.branches)?state.data.branches:[]} userId={key} name={state.data.name||"Staff"} onBack={()=>setActive("live")}/>;
 }
