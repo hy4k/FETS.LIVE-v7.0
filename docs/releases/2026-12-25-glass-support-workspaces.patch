@@ -1,0 +1,549 @@
+--- a/fets-point/src/fets-ai/FetsAIAgent.tsx
++++ b/fets-point/src/fets-ai/FetsAIAgent.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+-import { ArrowRight, BookOpen, Camera, ChevronDown, CircleStop, ClipboardList, Copy, ArrowUpRight, Headphones, Mic, MonitorUp, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
++import { ArrowRight, BookOpen, Camera, ChevronDown, CircleStop, ClipboardList, Copy, ArrowUpRight, Home, Headphones, Mic, MonitorUp, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
+ import { DataVaultPanel } from '../components/fetsai/DataVaultPanel';
+ import { useAgentConversation } from './useAgentConversation';
+ import { AgentResults } from './AgentResults';
+@@ -9,6 +9,7 @@
+ import { agentRequest, type AgentReply, type AgentStatus } from './fets-ai-api';
+ import { contextualFlows, workspaceLabel, caseFlow } from './workflows';
+ import './fets-ai-agent.css';
++import './fets-ai-glass.css';
+ 
+ type Media={mic:boolean;camera:boolean;screen:boolean};
+ const emptyMedia:Media={mic:false,camera:false,screen:false};
+@@ -44,7 +45,7 @@
+   useEffect(()=>{stopLive();},[chat.conversationId]);
+   const send=async(value=input)=>{
+     const text=(workflow ? workflow+'\n'+value.trim() : value.trim()).trim().slice(0,4000);if(!text||busy||chat.restoring||!ready)return;
+-    setInput('');setWorkflow(null);setNotice('');await chat.send(text);
++    setInput('');setWorkflow(null);setToolsOpen(false);setNotice('');await chat.send(text);
+   };
+   const requestLive=async()=>{
+     if(!liveReady)return;setNotice('');
+@@ -69,19 +70,19 @@
+   const jump=(target:string)=>{setOpen(false);navigate(target);};
+   const hasCaseWrite=!!status?.writesEnabled&&!!(status.allowedOperations?.some(x=>x.name==='create_incident')||status.allowedActions?.includes('create_incident'));
+   return <>
+-    {(!hideLauncher||liveState!=='disconnected')&&<div className="fets-ai-bar" aria-label="FETS AI work assistant"><button className="fets-ai-bar-brand" aria-label="Open FETS AI assistant" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><span className="fets-ai-bar-symbol"><Sparkles size={19}/></span><span><strong>FETS AI</strong><small>{media.mic||media.camera||media.screen?'Sharing active':liveState!=='disconnected'?'Live session active':'Your work assistant'}</small></span><ChevronDown size={14} className={open?'ai-turn':''}/></button><div className="fets-ai-bar-context"><span>{workspaceLabel(page)}</span><span>·</span><span>{branch==='global'?'All centres':branch}</span></div><button className="fets-ai-bar-action" onClick={()=>prepare(flows[0].prompt)}><span>{flows[0].label}</span><ArrowUpRight size={15}/></button>{liveState!=='disconnected'&&<button className="fets-ai-stop" onClick={stopLive}>End live</button>}<button className="fets-ai-full-link" onClick={()=>jump('fets-intelligence')} title="Open full FETS AI workspace" aria-label="Open full FETS AI workspace"><ArrowUpRight size={17}/></button></div>}
++    {(!hideLauncher||liveState!=='disconnected')&&<div className="fets-ai-bar glass-command-rail" aria-label="FETS AI work assistant"><button type="button" className="fets-home-link" aria-label="Home" onClick={()=>jump('command-center')}><Home size={19}/><span>Home</span></button><span className="fets-rail-divider"/><button className="fets-ai-bar-brand" aria-label="Open FETS AI assistant" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><span className="fets-ai-bar-symbol"><Sparkles size={19}/></span><span><strong>FETS AI</strong><small>{media.mic||media.camera||media.screen?'Sharing active':liveState!=='disconnected'?'Live session active':'Your work assistant'}</small></span><ChevronDown size={14} className={open?'ai-turn':''}/></button><div className="fets-ai-bar-context"><span>{workspaceLabel(page)}</span><span>·</span><span>{branch==='global'?'All centres':branch}</span></div><button className="fets-ai-bar-action" onClick={()=>prepare(flows[0].prompt)}><span>{flows[0].label}</span><ArrowUpRight size={15}/></button>{liveState!=='disconnected'&&<button className="fets-ai-stop" onClick={stopLive}>End live</button>}<button className="fets-ai-full-link" onClick={()=>jump('fets-intelligence')} title="Open full FETS AI workspace" aria-label="Open full FETS AI workspace"><ArrowUpRight size={17}/></button></div>}
+     {open&&createPortal(<div className={`fets-ai-root ${withMobileNav?'fets-ai-with-nav':''}`}>
+     <button className="fets-ai-backdrop" aria-label="Close assistant" onClick={()=>setOpen(false)}/>
+     <section ref={panel} tabIndex={-1} className="fets-ai-panel" role="dialog" aria-label="FETS AI assistant" aria-modal={compact}>
+-      <div className="fets-ai-panel-head"><div className="fets-ai-mark"><Sparkles size={24}/></div><div><small>FORUN / WORK ASSISTANT</small><h2>FETS AI <span>at work.</span></h2></div><button className="fets-ai-icon-button" aria-label="Minimize assistant" onClick={()=>setOpen(false)}><X size={21}/></button></div>
++      <div className="fets-ai-panel-head"><div className="fets-ai-mark"><Sparkles size={24}/></div><div><small>YOUR WORKSPACE COPILOT</small><h2>FETS AI <span>· copiloting.</span></h2></div><button className="fets-ai-icon-button" aria-label="Minimize assistant" onClick={()=>setOpen(false)}><X size={21}/></button></div>
+       <div className="fets-ai-context"><span className="fets-ai-status-dot" data-ready={modeReady}/>{branch==='global'?'All centres':branch} · {workspaceLabel(page)}<span>{modeReady?'Connected to your workspace':status?'Setup pending':'Checking connection'}</span></div>
+       <nav className="fets-ai-tabs" aria-label="Assistant modes"><button aria-current={mode==='ask'} onClick={()=>setMode('ask')}><Sparkles size={15}/> Ask</button><button aria-current={mode==='live'} onClick={()=>setMode('live')}><Headphones size={15}/> Live</button>{status?.admin&&<button aria-current={mode==='knowledge'} onClick={()=>setMode('knowledge')}><BookOpen size={15}/> Knowledge</button>}</nav>
+       {(notice||chat.error)&&<div className="fets-ai-notice" role="status">{notice||chat.error}{chat.error&&<button onClick={()=>chat.retry()}>Retry</button>}<button aria-label="Dismiss message" onClick={()=>setNotice('')}><X size={14}/></button></div>}
+       {mode==='ask'&&status&&!ready&&<div className="fets-ai-setup"><ShieldCheck size={20}/><strong>One more step to activate FETS AI.</strong><p>{!status.databaseReady?'The assistant database setup is pending.':status.provider==='claude'?'The server-side Claude credential is pending.':'The server-side Gemini key is pending.'} Your existing workspace is still available.</p></div>}
+       {mode==='ask'&&<><ConversationControls chat={{...chat,newChat:()=>{stopLive();setWorkflow(null);setInput('');setToolsOpen(true);chat.newChat();},selectConversation:async(id)=>{stopLive();setWorkflow(null);setInput('');await chat.selectConversation(id);}}}/><div className="fets-ai-feed" aria-live="polite">
+-        {!messages.length&&<div className="fets-ai-welcome"><div className="fets-ai-glow"><Sparkles size={29}/></div><h3>Less admin. More doing.</h3><p>Ask about your actual work or start with a task below. I use your centre access and won’t claim a record was saved without confirmation.</p></div>}
++        {!messages.length&&<div className="fets-ai-welcome"><div className="fets-ai-glow"><Sparkles size={29}/></div><h3>Make work flow.</h3><p>Ask a question, start a case or check today’s operations. Your centre access stays in control.</p></div>}
+         <div className="fets-ai-workflows"><button type="button" className="fets-ai-workflow-heading" aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}><span>WORK SHORTCUTS</span><ChevronDown size={16}/></button>{toolsOpen&&<div className="fets-ai-starters">{flows.slice(0,6).map(x=><button type="button" key={x.id} onClick={()=>prepare(x.prompt)}><span><strong>{x.label}</strong><small>{x.hint}</small></span><ArrowRight size={16}/></button>)}</div>}</div>
+-        <div className="fets-ai-case-note"><ClipboardList size={17}/><div><strong>Raise a case from here.</strong><p>{hasCaseWrite?'Describe it, review the draft and explicitly ask me to create it. A confirmed case ID is your receipt.':'I can help prepare your case. Direct saving depends on your verified access and AI Control settings.'}</p><button type="button" onClick={()=>prepare(caseFlow.prompt)}>Prepare case</button><button type="button" onClick={()=>jump('incident-log')}>Open case desk <ArrowUpRight size={12}/></button></div></div>
++        {(!messages.length||workflow)&&<div className="fets-ai-case-note"><ClipboardList size={17}/><div><strong>Raise a case from here.</strong><p>{hasCaseWrite?'Describe it, review the draft and explicitly ask me to create it. A confirmed case ID is your receipt.':'I can help prepare your case. Direct saving depends on your verified access and AI Control settings.'}</p><button type="button" onClick={()=>prepare(caseFlow.prompt)}>Prepare case</button><button type="button" onClick={()=>jump('incident-log')}>Open case desk <ArrowUpRight size={12}/></button></div></div>}
+         {messages.map(m=><article className={`fets-ai-message fets-ai-message-${m.role}`} key={m.id}><small>{m.role==='assistant'?'FETS AI':'You'}{m.live?' · Live':''}</small><p>{m.content}</p>{m.role==='assistant'&&<button type="button" className="fets-ai-copy" onClick={async()=>{try{await navigator.clipboard.writeText(m.content);setCopied(m.id);}catch{setNotice('Could not copy. Select and copy the reply instead.');}}}><Copy size={13}/>{copied===m.id?'Copied':'Copy reply'}</button>}{m.metadata&&<AgentResults reply={m.metadata} navigate={jump} reviewScope={{userId,branch}}/>}</article>)}
+         {busy&&<div className="fets-ai-thinking"><span/><span/><span/> Looking up your workspace…</div>}<div ref={bottom}/>
+       </div>{workflow&&<div className="fets-ai-selected" role="status"><Sparkles size={15}/><span><strong>{flows.find(x=>x.prompt===workflow)?.label || 'Work request'}</strong><small>{flows.find(x=>x.prompt===workflow)?.hint || 'Add the details, then send.'}</small></span><button aria-label="Clear work shortcut" onClick={()=>setWorkflow(null)}><X size={16}/></button></div>}<form className="fets-ai-compose" onSubmit={e=>{e.preventDefault();send();}}><textarea ref={composer} aria-label="Ask FETS AI" placeholder={workflow===caseFlow.prompt?"What happened? Where and when?":workflow?"Add details, or send to start…":"Describe what you need, in your own words…"} maxLength={4000} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}}} disabled={!ready||busy||chat.restoring} rows={2}/><button aria-label="Send message" disabled={!ready||busy||chat.restoring||(!input.trim()&&!workflow)}><Send size={18}/></button></form></>}
+--- a/fets-point/src/redesign/RedesignShell.tsx
++++ b/fets-point/src/redesign/RedesignShell.tsx
+@@ -51,6 +51,9 @@
+ import MyDeskLivingBoard from "../components/MyDeskLivingBoard";
+ import MyDeskHome from "./MyDeskHome";
+ import OperationsHome from "./OperationsHome";
++import { QuickAccessPage } from "../workspace-tools/QuickAccessPage";
++import { HelpDeskPage } from "../workspace-tools/HelpDeskPage";
++import "./glass-command-header.css";
+ import { SystemsOverviewPage } from "../systems/SystemsOverview";
+ import { BrandLoader } from "./BrandExperience";
+ import WorkspaceMenu from "./WorkspaceMenu";
+@@ -10361,7 +10364,7 @@
+ }
+ 
+ function LivePage({ branch, setDrawer, setActive }) {
+-  return <OperationsHome userName={window.FETS?.user?.name || "Welcome"} branch={branch} navigate={setActive} openDrawer={setDrawer} />;
++  return <OperationsHome userName={window.FETS?.user?.name || "Welcome"} branch={branch} navigate={setActive} openDrawer={(drawer)=>drawer==="vault"?setActive("quick-access"):drawer==="help"?setActive("help-desk"):setDrawer(drawer)} />;
+ }
+ 
+ function LiveChatCommandDeck({ branch, onOpenChat }) {
+@@ -10586,6 +10589,7 @@
+ }
+ 
+ function App({ bridge, onLogout, activeBranch, onBranchChange, activeSubPage }) {
++  const { user: toolUser }=useAuth();
+   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
+   const [branch, setBranch] = React.useState(() => {
+     const base = window.FETS?._meBaseBranch || "calicut";
+@@ -10660,6 +10664,8 @@
+     }
+   };
+   const [chatTarget, setChatTarget] = React.useState(null);
++  const mainRef=React.useRef(null);
++  React.useLayoutEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[active,labSection,deskSection]);
+ 
+   // Go to a page from anywhere (e.g. roster → My Desk → Leave & TOIL)
+   React.useEffect(() => {
+@@ -10740,7 +10746,8 @@
+ 
+ 
+   const handlePick = (it) => {
+-    if (it.id === "vault") { setDrawer("vault"); return; }
++    if (it.id === "vault") { setActive("quick-access"); return; }
++    if(it.id==="help"){setActive("help-desk");return;}
+     setActive(it.id);
+   };
+   const onNavigate = (n) => setActive(n.id);
+@@ -10755,11 +10762,11 @@
+         t={t} setTweak={setTweak} onTools={() => setTools(true)} onBurger={() => setBurger(true)} onLogout={onLogout}
+         />
+ 
+-      <main className="scroll-soft main-scroll" style={{
++      <main ref={mainRef} className="scroll-soft main-scroll" style={{
+         flex: 1,
+         overflowY: "auto",
+         background: isDeskActive ? "linear-gradient(160deg, #ECECEC 0%, #90CCF4 50%, #5DA2D5 100%)" : undefined,
+-        padding: (active === "case" || active === "calendar" || active === "roster" || active === "live" || active === "desk" || active === "actionables" || active === "news" || active === "chat" || active === "fets-chat" || active === "lost-and-found")
++        padding: (active === "case" || active === "calendar" || active === "roster" || active === "live" || active === "desk" || active === "actionables" || active === "news" || active === "chat" || active === "fets-chat" || active === "lost-and-found" || active === "quick-access" || active === "help-desk")
+           ? "0" 
+           : (active === "handover" ? "0 0 80px" : "clamp(22px,3.2vw,40px) clamp(14px,3vw,30px) 80px")
+       }}>
+@@ -10781,6 +10788,8 @@
+         {active === "staff-ot" && <OtToilClaimsHub branch={branch} />}
+         {active === "candidate-tracker" && <CandidateTracker />}
+         {active === "access-hub" && <AccessHubPage />}
++        {active === "quick-access" && <QuickAccessPage key={toolUser?.id||"none"} userId={toolUser?.id||""} email={toolUser?.email||""} onHome={()=>setActive("live")} onFullVault={canOpenRelocatedTool("access-hub")?()=>setActive("access-hub"):undefined}/>}
++        {active === "help-desk" && <HelpDeskPage onHome={()=>setActive("live")} onCase={()=>setActive("case")}/>}
+         {active === "system-manager" && <SystemManager />}
+         {active === "systems-overview" && <SystemsOverviewPage onLegacy={() => setActive("system-manager")} />}
+         {active === "user-management" && <UserManagement onNavigate={setActive} />}
+@@ -10795,15 +10804,6 @@
+       <Drawer open={drawer === "outlook"} onClose={() => setDrawer(null)}
+         icon="calendar" title="Next 7 Days" sub={`${branchLabel} · candidates by client`}>
+         <OutlookMiniPanel branch={branch} />
+-      </Drawer>
+-      <Drawer open={drawer === "vault"} onClose={() => setDrawer(null)}
+-        icon="key" title="Quick Access Vault" sub="Credentials, portals & site codes by vendor" accentColor={V.prometric.color}>
+-        <FullVaultLink allowed={canOpenRelocatedTool('access-hub')} onOpen={() => { setDrawer(null); setActive('access-hub'); }} />
+-        <VaultPanel />
+-      </Drawer>
+-      <Drawer open={drawer === "help"} onClose={() => setDrawer(null)}
+-        icon="headset" title="Help Desk" sub="Live support portals" accentColor={V.cma.color}>
+-        <HelpDeskPanel />
+       </Drawer>
+       <ToolsSheet open={tools} onClose={() => setTools(false)} onPick={handlePick} />
+       <ToolsSheet open={burger} onClose={() => setBurger(false)} onPick={handlePick} />
+@@ -10845,9 +10845,9 @@
+   }, []);
+   return (
+     <div id="fets-redesign-root" className="fets-redesign-root" data-theme="dark"
+-      style={{ position: "fixed", inset: 0, zIndex: 1, height: "100%", overflow: "hidden" }}>
+-      <div className="wallpaper" />
+-      <div className="grain" />
++      style={{ position: "relative", width: "100%", minWidth: 0, zIndex: 1, height: "100%", overflow: "hidden" }}>
++      <div className="wallpaper" style={{position:"absolute"}} />
++      <div className="grain" style={{position:"absolute"}} />
+       <div style={{ position: "relative", zIndex: 2, height: "100%" }}>
+         {ready ? <App bridge={bridge} onLogout={onLogout} activeBranch={activeBranch} onBranchChange={onBranchChange} activeSubPage={activeSubPage} /> : (
+           <BrandLoader message="Bringing your centre together" />
+--- a/fets-point/src/redesign/home-navigation.ts
++++ b/fets-point/src/redesign/home-navigation.ts
+@@ -8,6 +8,8 @@
+   if (target === 'calendar' || target === 'fets-calendar') return 'fets-calendar';
+   if (['my-desk','desk','staff-requests','lab-applications','lab-desk'].includes(target)) return 'my-desk';
+   if (['lab','fets-chat','team-space','the-lab','chat'].includes(target) && ['desk','applications'].includes(new URLSearchParams(search).get('view') || '')) return 'my-desk';
++  if (['quick-access','vault'].includes(target)) return 'quick-access';
++  if (['help-desk','helpdesk','help'].includes(target)) return 'help-desk';
+   if (target === 'actionables') return 'actionables';
+   if (isRetiredShift(target)) return 'command-center';
+   if (target === 'candidate-tracker' || target === 'tracker') return 'candidate-tracker';
+@@ -39,6 +41,8 @@
+ }
+ 
+ export function appDestination(requestedTab: string): { tab: string; path: string } {
++  if(['vault','quick-access'].includes(requestedTab))return {tab:'quick-access',path:'/quick-access'};
++  if(['help','helpdesk','help-desk'].includes(requestedTab))return {tab:'help-desk',path:'/help-desk'};
+   if (['lab-applications','staff-requests','desk-applications'].includes(requestedTab)) return { tab: 'my-desk', path: '/my-desk?view=applications' };
+   if (requestedTab === 'desk-time') return {tab:'my-desk',path:'/my-desk?view=time'};
+   if (['my-desk','desk','lab-desk'].includes(requestedTab)) return { tab: 'my-desk', path: '/my-desk' };
+@@ -63,11 +67,11 @@
+ 
+ /** Keep shell destinations consistent when App switches routes or reloads. */
+ export function usesRedesignShell(tab: string, mobile: boolean): boolean {
+-  if (mobile) return ['command-center','fets-calendar','fets-roster','fets-chat','my-desk','actionables','systems-overview','incident-log'].includes(tab);
+-  return ['command-center','fets-calendar','fets-roster','access-hub','dashboard','candidate-tracker','fets-intelligence','incident-log','system-manager','systems-overview','user-management','centre-management','branch-delegation','gbp','attn-admin','business','staff-requests','staff-ot','actionables','fets-chat','my-desk','chat','lost-and-found','staff-performance'].includes(tab);
++  if (mobile) return ['command-center','fets-calendar','fets-roster','fets-chat','my-desk','actionables','systems-overview','incident-log','quick-access','help-desk'].includes(tab);
++  return ['command-center','fets-calendar','fets-roster','access-hub','dashboard','candidate-tracker','fets-intelligence','incident-log','system-manager','systems-overview','user-management','centre-management','branch-delegation','gbp','attn-admin','business','staff-requests','staff-ot','actionables','fets-chat','my-desk','chat','lost-and-found','staff-performance','quick-access','help-desk'].includes(tab);
+ }
+ export function mobileRedesignPage(tab: string, pathname: string, search: string): string {
+-  const pages: Record<string,string> = {'command-center':'live','fets-calendar':'calendar','fets-roster':'roster','actionables':'actionables','systems-overview':'systems-overview','incident-log':'case'};
++  const pages: Record<string,string> = {'command-center':'live','fets-calendar':'calendar','fets-roster':'roster','actionables':'actionables','systems-overview':'systems-overview','incident-log':'case','quick-access':'quick-access','help-desk':'help-desk'};
+   if (pages[tab]) return pages[tab];
+   if(tab === 'my-desk') return deskRoutePage(pathname,search);
+   const view = labViewFromLocation(pathname,search);
+--- a/fets-point/src/components/FetsIntelligence.tsx
++++ b/fets-point/src/components/FetsIntelligence.tsx
+@@ -25,6 +25,7 @@
+ import { GeminiLiveStudio } from './Chat/GeminiLiveStudio'
+ import { contextualFlows } from '../fets-ai/workflows'
+ import '../fets-ai/fets-ai-workspace.css'
++import '../fets-ai/fets-ai-glass.css'
+ 
+ interface FetsAIProps {
+   initialTab?: string
+@@ -95,8 +96,8 @@
+       <div className="relative z-10 max-w-[1200px] mx-auto px-4 md:px-8 py-6 md:py-8 flex flex-col min-h-screen">
+ 
+         {/* ---------- HEADER ---------- */}
+-        <div className="relative rounded-[28px] overflow-hidden mb-5 shadow-[0_20px_60px_-20px_rgba(79,70,229,0.5)]">
+-          <div className="absolute inset-0" style={{ background: 'linear-gradient(120deg, #20344E 0%, #395C87 45%, #15263B 100%)' }} />
++        <div className="fets-ai-full-hero relative rounded-[28px] overflow-hidden mb-5 shadow-[0_20px_60px_-20px_rgba(79,70,229,0.5)]">
++          <div className="absolute inset-0" style={{ background: 'linear-gradient(115deg,#312872 0%,#6942c7 45%,#2d83c5 82%,#68c8d1 100%)' }} />
+           <motion.div aria-hidden className="absolute inset-0 opacity-40"
+             style={{ background: 'radial-gradient(600px 200px at 20% 0%, rgba(255,255,255,0.5), transparent), radial-gradient(500px 220px at 90% 120%, rgba(253,224,138,0.5), transparent)' }}
+             animate={{ opacity: [0.3, 0.55, 0.3] }} transition={{ duration: 6, repeat: Infinity }} />
+@@ -136,7 +137,7 @@
+                 style={{ color: active ? '#fff' : '#475569' }}>
+                 {active && (
+                   <motion.span layoutId="fetsai-tab" className="absolute inset-0 rounded-xl"
+-                    style={{ background: 'linear-gradient(120deg,#20344E,#395C87)' }} transition={{ type: 'spring', stiffness: 400, damping: 32 }} />
++                    style={{ background: 'linear-gradient(120deg,#6a45d2,#387bc9)' }} transition={{ type: 'spring', stiffness: 400, damping: 32 }} />
+                 )}
+                 <Icon size={16} className="relative z-10" />
+                 <span className="relative z-10">{tab.label}</span>
+@@ -170,7 +171,7 @@
+                   {messages.length === 0 ? (
+                     <div className="h-full flex flex-col items-center justify-center text-center py-10">
+                       <div className="w-20 h-20 rounded-3xl grid place-items-center mb-5 shadow-lg"
+-                        style={{ background: 'linear-gradient(135deg,#20344E,#15263B)' }}>
++                        style={{ background: 'linear-gradient(135deg,#9861ef,#2e99d9)' }}>
+                         <Sparkles size={36} className="text-white" />
+                       </div>
+                       <h3 className="text-2xl font-black text-slate-900 mb-1.5">Less admin. More doing.</h3>
+@@ -197,7 +198,7 @@
+                       <motion.div key={msg.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                         className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                         {msg.role === 'assistant' && (
+-                          <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0 shadow" style={{ background: 'linear-gradient(135deg,#20344E,#15263B)' }}>
++                          <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0 shadow" style={{ background: 'linear-gradient(135deg,#9861ef,#2e99d9)' }}>
+                             <Bot size={18} className="text-white" />
+                           </div>
+                         )}
+@@ -205,7 +206,7 @@
+                           <div className={msg.role === 'user'
+                             ? 'px-4 py-3 rounded-2xl rounded-tr-md text-white shadow-md'
+                             : 'px-4 py-3 rounded-2xl rounded-tl-md bg-white border border-slate-200 shadow-sm'}
+-                            style={msg.role === 'user' ? { background: 'linear-gradient(135deg,#20344E,#395C87)' } : undefined}>
++                            style={msg.role === 'user' ? { background: 'linear-gradient(135deg,#6946d2,#507fe0)' } : undefined}>
+                             {msg.role === 'user'
+                               ? <p className="text-[15px] leading-relaxed whitespace-pre-wrap font-medium">{msg.content}</p>
+                               : <div className="text-[15px]"><Markdown content={msg.content} />{msg.metadata&&<AgentResults reply={msg.metadata} reviewScope={{userId:user?.id||'',branch:activeBranch}}/>}</div>}
+@@ -220,7 +221,7 @@
+ 
+                   {loading && (
+                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex gap-3">
+-                      <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0 shadow" style={{ background: 'linear-gradient(135deg,#20344E,#15263B)' }}>
++                      <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0 shadow" style={{ background: 'linear-gradient(135deg,#9861ef,#2e99d9)' }}>
+                         <Bot size={18} className="text-white" />
+                       </div>
+                       <div className="px-5 py-4 rounded-2xl rounded-tl-md bg-white border border-slate-200 shadow-sm flex items-center gap-1.5">
+@@ -241,7 +242,7 @@
+                       className="flex-1 bg-transparent px-3 py-2.5 text-[15px] text-slate-800 placeholder-slate-400 focus:outline-none" />
+                     <button type="submit" disabled={!query.trim()||loading||chat.restoring||!ready}
+                       className="w-11 h-11 rounded-xl grid place-items-center text-white shadow-md transition-all disabled:opacity-30 hover:brightness-110"
+-                      style={{ background: 'linear-gradient(135deg,#20344E,#395C87)' }}>
++                      style={{ background: 'linear-gradient(135deg,#6946d2,#507fe0)' }}>
+                       {loading ? <Activity size={19} className="animate-spin" /> : <ArrowUp size={19} />}
+                     </button>
+                   </form>
+--- a/fets-point/src/App.tsx
++++ b/fets-point/src/App.tsx
+@@ -312,7 +312,7 @@
+     );
+   }
+ 
+-  const isFullscreenPage = ['fets-chat','chat','lost-and-found','actionables','staff-performance'].includes(activeTab) || activeTab === 'my-desk' || activeTab === 'fets-intelligence' || activeTab === 'command-center' || activeTab === 'fets-roster' || activeTab === 'fets-calendar' || activeTab === 'access-hub' || activeTab === 'dashboard' || activeTab === 'candidate-tracker' || activeTab === 'incident-log' || activeTab === 'system-manager' || activeTab === 'systems-overview' || activeTab === 'news-manager' || activeTab === 'user-management' || activeTab === 'centre-management' || activeTab === 'branch-delegation' || activeTab === 'gbp' || activeTab === 'attn-admin' || activeTab === 'business' || activeTab === 'staff-requests' || activeTab === 'staff-ot' || activeTab === 'fets-news' || activeTab === 'expansion';
++  const isFullscreenPage = ['fets-chat','chat','lost-and-found','actionables','staff-performance','quick-access','help-desk'].includes(activeTab) || activeTab === 'my-desk' || activeTab === 'fets-intelligence' || activeTab === 'command-center' || activeTab === 'fets-roster' || activeTab === 'fets-calendar' || activeTab === 'access-hub' || activeTab === 'dashboard' || activeTab === 'candidate-tracker' || activeTab === 'incident-log' || activeTab === 'system-manager' || activeTab === 'systems-overview' || activeTab === 'news-manager' || activeTab === 'user-management' || activeTab === 'centre-management' || activeTab === 'branch-delegation' || activeTab === 'gbp' || activeTab === 'attn-admin' || activeTab === 'business' || activeTab === 'staff-requests' || activeTab === 'staff-ot' || activeTab === 'fets-news' || activeTab === 'expansion';
+ 
+   return (
+     <div className={`fets-app-with-ai golden-theme min-h-screen h-screen flex flex-col overflow-hidden relative ${getBranchTheme(activeBranch)} ${(activeTab === 'fets-calendar' || activeTab === 'fets-calendar-demo') ? 'fets-calendar-active-page' : ''}`}>
+@@ -325,7 +325,7 @@
+       )}
+ 
+       <FetsAIAgent userId={user!.id} branch={activeBranch} page={activeTab} navigate={setActiveTab} withMobileNav={isMobile&&!isFullscreenPage} />
+-      <div className={`flex-1 overflow-y-auto mobile-hide-scrollbar relative ${isFullscreenPage ? '' : (isMobile ? 'pt-0' : 'pt-4 px-4 md:px-8 pb-8')}`}>
++      <div className={`fets-app-content flex-1 min-h-0 overflow-y-auto mobile-hide-scrollbar relative ${isFullscreenPage ? '' : (isMobile ? 'pt-0' : 'pt-4 px-4 md:px-8 pb-8')}`}>
+         {renderContent()}
+       </div>
+ 
+--- a/fets-point/src/fets-ai/workflows.ts
++++ b/fets-point/src/fets-ai/workflows.ts
+@@ -8,13 +8,14 @@
+ const calendar:WorkFlow={id:'calendar',label:'Upcoming exams',hint:'Sessions and scheduled candidates',prompt:'Show upcoming exam sessions for the next seven days in my selected centre, with recorded dates, times and scheduled candidate counts. Flag any missing data.',page:'fets-calendar'};
+ const leave:WorkFlow={id:'leave',label:'Prepare an application',hint:'Leave, OT or shift requests',prompt:'Help me prepare my own staff application. Ask what type of request, date and relevant details; show the draft and do not submit it until I explicitly ask.',page:'desk-applications'};
+ const knowledge:WorkFlow={id:'knowledge',label:'Find a procedure',hint:'Search approved knowledge',prompt:'Find the current approved procedure for the following topic. Cite the source and version; if unavailable, say so. Topic: '};
++const support:WorkFlow={id:'support',label:'Find support',hint:'Find the right provider channel',prompt:'Help me identify the correct support route for this provider. Use approved knowledge or direct me to Help Desk; do not invent a URL or submit anything. Provider and issue: ',page:'help-desk'};
+ const overview:WorkFlow={id:'today',label:'What needs attention?',hint:'Practical priorities for today',prompt:'Review today’s available calendar, roster and open cases for my selected centre. Give me three practical priorities, with sources and any missing information.'};
+ const systems:WorkFlow={id:'systems',label:'Troubleshoot equipment',hint:'Safe checks and an incident draft',prompt:'Help me troubleshoot this equipment issue using approved procedures, without claiming any checks were performed. Ask for missing details and propose safe next steps. Issue: ',page:'systems-overview'};
+ const communication:WorkFlow={id:'message',label:'Draft a team update',hint:'A clear message to review',prompt:'Help me draft a concise team update from my notes. Do not send or post anything. Notes: ',page:'lab-messages'};
+ export const contextualFlows=(page:string):WorkFlow[]=>{
+  const p=page.toLowerCase();
+- const first=/incident|case/.test(p)?caseFlow:/roster/.test(p)?roster:/calendar/.test(p)?calendar:/my-desk|staff-requests|desk|staff-ot/.test(p)?leave:/system/.test(p)?systems:/chat|lab/.test(p)?communication:overview;
++ const first=/help-desk|quick-access/.test(p)?support:/incident|case/.test(p)?caseFlow:/roster/.test(p)?roster:/calendar/.test(p)?calendar:/my-desk|staff-requests|desk|staff-ot/.test(p)?leave:/system/.test(p)?systems:/chat|lab/.test(p)?communication:overview;
+  return [first,...[caseFlow,calendar,roster,leave,knowledge,overview,systems,communication].filter(f=>f.id!==first.id)];
+ };
+-export const workspaceLabel=(page:string)=>({'command-center':'Operations hub','fets-calendar':'Calendar','fets-roster':'Roster','incident-log':'Case desk','my-desk':'My Desk','fets-chat':'The Lab','fets-intelligence':'FETS AI','systems-overview':'System Manager','fets-news':'FETS News'}[page]||page.replace(/-/g,' '));
++export const workspaceLabel=(page:string)=>({'command-center':'Operations hub','fets-calendar':'Calendar','fets-roster':'Roster','incident-log':'Case desk','my-desk':'My Desk','fets-chat':'The Lab','fets-intelligence':'FETS AI','systems-overview':'System Manager','fets-news':'FETS News','quick-access':'Quick Access','help-desk':'Help Desk'}[page]||page.replace(/-/g,' '));
+ export function openAssistant(query?:string){window.dispatchEvent(new CustomEvent('fets-open-ai',{detail:{query}}));}
+--- /dev/null
++++ b/fets-point/src/redesign/glass-command-header.css
+@@ -0,0 +1,8 @@
++/* Header is a second glass layer beneath the global assistant rail, never a screen overlay. */
++.fets-redesign-root .premium-nav{background:radial-gradient(ellipse at 80% 0%,#e3dcffb8,transparent 50%),linear-gradient(110deg,#ffffffde,#eef1ffba 57%,#dcf3ffba)!important;border-bottom:1px solid #c7bfeb88;box-shadow:inset 0 1px 0 #fff,0 6px 20px #6654a51c;backdrop-filter:blur(24px) saturate(145%);padding:8px clamp(12px,2.7vw,40px);min-height:53px;color:#43346b!important}
++.fets-redesign-root .premium-nav .nav-brand{color:#4c377b!important;gap:8px}
++.fets-redesign-root .premium-nav .nav-brand-symbol{background:linear-gradient(150deg,#fff,#e6d9ff 54%,#b6d8f3);color:#6648b2;box-shadow:inset 0 1px 0 #fff,0 3px 9px #735bc32a}
++.fets-redesign-root .premium-nav .nav-brand-type>span{color:#866ac8}
++.fets-redesign-root .premium-nav :is(.nav-centre-select,.nav-control){color:#4c3c80;background:linear-gradient(145deg,#ffffffee,#f2efffa6);border-color:#ffffffd9;box-shadow:inset 0 1px 0 #fff,0 3px 8px #6151ab16}
++.fets-redesign-root .premium-nav .nav-control:hover{background:#fff;color:#6845bc}
++@media(max-width:650px){.fets-redesign-root .premium-nav{padding:6px 9px;min-height:42px}}
+--- /dev/null
++++ b/fets-point/src/fets-ai/fets-ai-glass.css
+@@ -0,0 +1,51 @@
++/* Aurora: one vibrant glass identity for the launcher, assistant and full workspace. */
++.fets-app-with-ai{box-sizing:border-box;min-width:0}
++.fets-app-with-ai .fets-app-content{min-width:0;min-height:0}
++.fets-ai-bar.glass-command-rail{min-height:62px;padding:7px clamp(12px,2.7vw,40px);gap:13px;isolation:isolate;background:radial-gradient(ellipse at 70% 0%,#c095ff88,transparent 48%),radial-gradient(ellipse at 95% 100%,#49c6d277,transparent 45%),linear-gradient(105deg,#28366e,#6947b8 40%,#377bba 85%,#286c88);border-bottom:1px solid #d9cfff88;color:#fff;box-shadow:inset 0 1px 0 #ffffff70,0 9px 28px #453c7933;z-index:0}
++.fets-ai-bar.glass-command-rail button{color:#fff;border:1px solid #ffffff48!important;background:#ffffff17;box-shadow:inset 0 1px 0 #ffffff47,0 4px 14px #25205b26;backdrop-filter:blur(18px);border-radius:13px;min-height:42px;padding:6px 11px!important;white-space:nowrap;font-weight:650}
++.fets-ai-bar.glass-command-rail button:hover{background:#ffffff32;box-shadow:inset 0 1px 0 #fff8,0 6px 15px #1919513d}
++.fets-ai-bar .fets-home-link{font-size:13px!important;gap:7px}.fets-ai-bar .fets-rail-divider{height:32px;width:1px;flex:none;background:#ffffff40}
++.fets-ai-bar.glass-command-rail .fets-ai-bar-brand{padding:3px 10px 3px 4px!important;border-color:#f6dcff9e!important;background:linear-gradient(130deg,#ffffff39,#caa7ff35);gap:9px}
++.fets-ai-bar.glass-command-rail .fets-ai-bar-symbol{width:35px;height:35px;border-radius:10px;background:radial-gradient(circle at 24% 15%,#fff,#e9d2ff 45%,#92c8fd 95%);color:#5934a0;box-shadow:inset 0 2px 0 #fff,0 3px 11px #211c7450}
++.fets-ai-bar.glass-command-rail .fets-ai-bar-brand strong{font-size:13px;letter-spacing:.035em;color:#fff!important}.fets-ai-bar.glass-command-rail .fets-ai-bar-brand small{color:#f4eaff!important;font-size:10px}.fets-ai-bar.glass-command-rail .fets-ai-bar-brand>svg{color:#fff}
++.fets-ai-bar.glass-command-rail .fets-ai-bar-action{background:linear-gradient(120deg,#fff9,#ffffff38);color:#1e2457!important;border-color:#fff9!important;font-size:12px!important}.fets-ai-bar.glass-command-rail .fets-ai-full-link{color:#fff!important}.fets-ai-bar.glass-command-rail .fets-ai-bar-context{color:#f0edff;font-size:12px;gap:8px}
++.fets-ai-root{right:13px;top:13px;bottom:13px}
++.fets-ai-root .fets-ai-panel{width:min(455px,calc(100vw - 26px));border-radius:27px;border:1px solid #e9e4ffcc;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 100% 14%,#c4e9ff8f,transparent 50%),radial-gradient(ellipse at 0% 64%,#edc5ff7a,transparent 46%),linear-gradient(165deg,#f5f2ff,#eaf3ff 62%,#ecebfa);box-shadow:0 26px 76px #362c7b45,0 4px 18px #2a397d22,inset 0 1px 0 #fff;backdrop-filter:blur(26px) saturate(145%);color:#322b56}
++.fets-ai-root .fets-ai-panel-head{position:relative;gap:13px;min-height:94px;padding:16px 18px;background:radial-gradient(ellipse at 90% -15%,#88d6ff99,transparent 54%),radial-gradient(ellipse at 18% 0%,#df8eff75,transparent 65%),linear-gradient(120deg,#372370,#7750c7 50%,#407ebf);border-bottom:1px solid #ffffff55;overflow:hidden}
++.fets-ai-root .fets-ai-panel-head:after{content:'';position:absolute;width:134px;height:134px;border:1px solid #ffffff45;box-shadow:0 0 0 16px #ffffff12,0 0 0 32px #ffffff0d;right:5px;top:-76px;border-radius:50%;pointer-events:none}
++.fets-ai-root .fets-ai-mark{width:53px;height:53px;border-radius:18px;color:#6033b3;background:radial-gradient(circle at 24% 18%,#fff,#efddff 44%,#a6ddff 100%);border:1px solid #fff;box-shadow:inset 0 1px 0 #fff,0 7px 18px #1e185e48}
++.fets-ai-root .fets-ai-panel-head h2{color:#fff!important;-webkit-text-fill-color:currentColor!important;font-size:24px;font-weight:780;word-spacing:-.02em}.fets-ai-root .fets-ai-panel-head h2 span{color:#ede4ff!important;font-family:Georgia,serif;font-style:italic;font-size:20px;font-weight:400}
++.fets-ai-root .fets-ai-panel-head small{color:#f6e2ff!important;letter-spacing:.13em;font-size:9px}.fets-ai-root .fets-ai-icon-button{border:1px solid #ffffff75;background:#ffffff1f;color:white;box-shadow:inset 0 1px 0 #ffffff4f;z-index:2}
++.fets-ai-root .fets-ai-context{margin:0;background:#ffffff88;border:0;border-bottom:1px solid #ffffffb3;color:#564d80;font-size:11px;line-height:1.3;padding:9px 15px}.fets-ai-root .fets-ai-context>span:last-child{color:#146650;font-size:10px}
++.fets-ai-root .fets-ai-tabs{margin:9px 12px 3px!important;width:calc(100% - 24px)!important;min-width:0!important;background:#ffffff83;border:1px solid #fff;border-radius:15px;padding:5px;gap:5px;box-shadow:0 3px 14px #5b459517,inset 0 1px 0 #fff}
++.fets-ai-root .fets-ai-tabs button{min-height:39px;border:0;background:transparent;color:#605488;font-weight:750;border-radius:10px}.fets-ai-root .fets-ai-tabs button[aria-current=true]{color:#fff!important;background:linear-gradient(115deg,#6f48d1,#7d68dd 55%,#4b91cf);box-shadow:0 5px 13px #6748d442,inset 0 1px 0 #ffffff4d}
++.fets-ai-root .fets-ai-panel>.flex.gap-2{background:transparent;border-bottom:1px solid #fff8;padding:8px 13px!important;gap:7px!important}.fets-ai-root .fets-ai-panel>.flex.gap-2 :is(button,select){border:1px solid #ffffffd9;border-radius:9px;color:#453b73;background:#ffffffa8;box-shadow:0 2px 7px #5848a314;min-height:35px}
++.fets-ai-root .fets-ai-feed{padding:15px 16px 18px;scrollbar-color:#b4a4de transparent}
++.fets-ai-root .fets-ai-welcome{position:relative;padding:13px 14px 16px;margin-bottom:8px;border-radius:21px;background:linear-gradient(135deg,#ffffffbd,#ffffff45);border:1px solid #fff;box-shadow:0 9px 22px #6355a51b;overflow:hidden}
++.fets-ai-root .fets-ai-welcome:after{content:'';position:absolute;right:-20px;bottom:-42px;width:146px;height:146px;border-radius:50%;border:1px solid #a59bdf68;box-shadow:0 0 0 17px #b6a1ec17,0 0 0 33px #b6a1ec11;pointer-events:none}
++.fets-ai-root .fets-ai-glow{width:47px;height:47px;border-radius:15px;margin:0 0 12px;background:linear-gradient(145deg,#faf2ff,#dcc9ff 50%,#aee7fa);color:#6d48c5;box-shadow:inset 0 1px 1px #fff,0 6px 18px #6740b52e}
++.fets-ai-root .fets-ai-welcome h3,.fets-ai-root .fets-ai-live h3{font-size:23px;color:#3c326c!important;line-height:1.2}
++.fets-ai-root .fets-ai-welcome p,.fets-ai-root .fets-ai-live>p{max-width:33ch;font-size:12px;line-height:1.5;color:#535277!important;margin:7px 0 0}
++.fets-ai-root .fets-ai-workflow-heading{color:#6a5b9e!important;font-size:10px!important;letter-spacing:.16em;padding-top:9px}
++.fets-ai-root .fets-ai-starters button{position:relative;min-height:68px;padding:10px 11px;background:linear-gradient(145deg,#fffdfde6,#ffffff69);border:1px solid #fff;border-radius:14px;box-shadow:0 4px 12px #6255a31c;color:#47366f;backdrop-filter:blur(10px)}
++.fets-ai-root .fets-ai-starters button:nth-child(2n){background:linear-gradient(145deg,#f1f9ffe6,#ffffff82)}
++.fets-ai-root .fets-ai-starters button:hover{border-color:#9e8ce8;background:#fff}.fets-ai-root .fets-ai-starters strong{font-size:12px;color:#41336f}.fets-ai-root .fets-ai-starters small{font-size:10px;color:#62617f}.fets-ai-root .fets-ai-starters svg{color:#7959c8}
++.fets-ai-root .fets-ai-case-note{background:linear-gradient(130deg,#fff4d7eb,#fff9f0bf);border:1px solid #fff;box-shadow:0 5px 14px #9f704a14;border-radius:15px;color:#6b4826}.fets-ai-root .fets-ai-case-note p{color:#6f583b!important}.fets-ai-root .fets-ai-case-note button{color:#6445bd!important;text-decoration:none;font-weight:750!important}
++.fets-ai-root .fets-ai-message{position:relative;max-width:100%;padding:14px 15px;background:linear-gradient(145deg,#fffefee8,#ffffff91);border:1px solid #fff;border-radius:20px 20px 20px 6px;box-shadow:0 6px 16px #6a54a321;color:#393052;margin-bottom:13px;backdrop-filter:blur(14px)}
++.fets-ai-root .fets-ai-message-assistant p{color:#37314f!important;font-size:13px;line-height:1.65}.fets-ai-root .fets-ai-message-assistant>small{color:#7554c5;text-transform:none;letter-spacing:.03em;font-size:10px;opacity:1}
++.fets-ai-root .fets-ai-message-user{max-width:90%;margin-left:auto;border-radius:20px 20px 6px 20px;border:1px solid #9577ea;background:radial-gradient(ellipse at 95% 0%,#76c4ed77,transparent 70%),linear-gradient(120deg,#6141b5,#805ac9 70%,#597ac4);box-shadow:0 8px 20px #6941b738,inset 0 1px 0 #ffffff3a}
++.fets-ai-root .fets-ai-message-user p,.fets-ai-root .fets-ai-message-user small{color:#fff!important}.fets-ai-root .fets-ai-copy{color:#6e4bc4!important}
++.fets-ai-root .fets-ai-selected{background:#eee6ffb8;border-top:1px solid #fff;color:#593ea0;box-shadow:inset 0 1px 0 #fff}.fets-ai-root .fets-ai-selected small{color:#62577e}
++.fets-ai-root .fets-ai-compose{position:relative;min-width:0;padding:11px 13px 13px;background:#ffffff80;border-top:1px solid #fff;backdrop-filter:blur(20px);gap:9px}
++.fets-ai-root .fets-ai-compose textarea{border:1px solid #fff!important;background:#ffffffc9;color:#32284f!important;border-radius:17px;padding:12px;box-shadow:0 4px 18px #6959ae23,inset 0 1px 0 #fff;min-height:58px}.fets-ai-root .fets-ai-compose textarea:focus{border-color:#9b83e3!important;box-shadow:0 0 0 3px #c9b5ff76}
++.fets-ai-root .fets-ai-compose button{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,#a072f4,#6957d4 55%,#4c98d9);box-shadow:0 7px 15px #7056d04d,inset 0 1px 0 #fff6;border:1px solid #a99beb}.fets-ai-root .fets-ai-compose button:disabled{background:#b6afd1;color:#fff;box-shadow:none}
++.fets-ai-root .fets-ai-foot{background:#f2f0ff9c;color:#655987;border-top:1px solid #fff;font-size:10px}
++.fets-ai-root .fets-ai-live-globe{background:radial-gradient(circle,#ffffffe8,#c9bbff88 58%,transparent 64%);border-color:#fff;box-shadow:0 12px 35px #755ad343}.fets-ai-root .fets-ai-live-core{background:radial-gradient(circle at 25% 20%,#fff,#b896f4 38%,#537ee1 75%);color:#442e90;box-shadow:inset 0 1px 2px #fff9,0 8px 20px #7355d277}.fets-ai-root .fets-ai-live-start,.fets-ai-root .fets-ai-publish{background:linear-gradient(110deg,#7350cf,#418ed1);box-shadow:0 7px 20px #6a50cc38}.fets-ai-root .fets-ai-media-controls button{background:#ffffffaa;border-color:#fff;color:#584c88;box-shadow:0 4px 10px #6854a51b}
++.fets-ai-full-hero{background:#5c48a3;box-shadow:0 20px 55px #7162bc44!important;border:1px solid #ffffffb9}
++.fets-ai-workspace .fets-ai-full-hero h1{color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important}.fets-ai-workspace .fets-ai-full-hero h1 span{color:#edddff!important;-webkit-text-fill-color:#edddff!important;background:none!important}
++.fets-ai-workspace .fets-ai-full-hero h1~div span{color:#fff!important}
++.fets-ai-workspace{background:radial-gradient(ellipse at 80% 5%,#b9d9ff88,transparent 55%),radial-gradient(ellipse at 12% 25%,#ead1ffb6,transparent 55%),linear-gradient(140deg,#f8f6ff,#edf6ff 70%,#f7efff)!important}
++@media(max-width:720px){.fets-ai-bar.glass-command-rail{min-height:53px;gap:5px;padding:5px 8px}.fets-ai-bar.glass-command-rail button{min-height:39px;padding:6px 8px!important;border-radius:11px}.fets-ai-bar .fets-rail-divider{display:none}.fets-ai-bar .fets-home-link{gap:4px;font-size:11px!important}.fets-ai-bar .fets-home-link svg{width:15px}.fets-ai-bar.glass-command-rail .fets-ai-bar-brand{padding:3px 6px 3px 3px!important;gap:5px}.fets-ai-bar.glass-command-rail .fets-ai-bar-symbol{width:29px;height:29px}.fets-ai-bar.glass-command-rail .fets-ai-bar-brand strong{font-size:11px}.fets-ai-bar.glass-command-rail .fets-ai-bar-action{max-width:calc(100% - 175px);overflow:hidden;text-overflow:ellipsis;font-size:10px!important}.fets-ai-bar.glass-command-rail .fets-ai-full-link{padding:6px!important}.fets-ai-bar.glass-command-rail .fets-ai-full-link svg{width:14px}.fets-ai-bar.glass-command-rail .fets-ai-stop{max-width:70px;min-width:0;white-space:normal;font-size:9px!important}}
++@media(max-width:600px){.fets-ai-root{inset:0}.fets-ai-root .fets-ai-panel{width:100%;border-radius:0;height:100dvh}.fets-ai-root .fets-ai-panel-head{min-height:77px;padding:12px}.fets-ai-root .fets-ai-mark{width:44px;height:44px;border-radius:14px}.fets-ai-root .fets-ai-panel-head h2{font-size:21px}.fets-ai-root .fets-ai-panel-head h2 span{font-size:17px}.fets-ai-root .fets-ai-compose textarea{font-size:16px;min-height:48px}.fets-ai-root .fets-ai-tabs{margin-top:6px!important}.fets-ai-root .fets-ai-feed{padding:12px}.fets-ai-root .fets-ai-panel-head small{font-size:8px}}
++.fets-ai-workspace .flex.gap-2.p-3.border-b :is(button,select){background:#ffffffca!important;color:#493b78!important;border-color:#cec6e7!important;border-radius:10px;min-height:34px;font-weight:650}
++.fets-ai-workspace .flex.gap-2.p-3.border-b :is(button,select):disabled{opacity:.65!important;color:#554b78!important}
+--- /dev/null
++++ b/fets-point/src/workspace-tools/QuickAccessPage.tsx
+@@ -0,0 +1,54 @@
++import React,{useEffect,useMemo,useRef,useState} from 'react';
++import {ArrowLeft,ArrowUpRight,Check,Copy,Download,Eye,EyeOff,ExternalLink,KeyRound,Link2,LockKeyhole,Plus,RefreshCw,Search,ShieldCheck,Trash2,Pencil,X} from 'lucide-react';
++import {supabase} from '../lib/supabase';
++import './workspace-tools.css';
++type Entry={id:string|number;title:string;category:string;url:string;username:string;password:string;notes:string};
++type Draft=Omit<Entry,'id'>;
++type VaultRepository={list:(userId:string)=>Promise<Entry[]>;save:(userId:string,draft:Draft,id?:Entry['id'])=>Promise<Entry>;remove:(userId:string,id:Entry['id'])=>Promise<void>;reauth:(userId:string,email:string,password:string)=>Promise<boolean>};
++const blank:Draft={title:'',category:'General',url:'',username:'',password:'',notes:''};
++const columns='id,title,category,url,username,password,notes';
++const normalize=(r:any):Entry=>({id:r.id,title:r.title||'Entry',category:r.category||'General',url:r.url||'',username:r.username||'',password:r.password||'',notes:r.notes||''});
++export const quickAccessRepository:VaultRepository={
++ async list(userId){const {data,error}=await supabase.from('fets_vault').select(columns).eq('user_id',userId).order('created_at',{ascending:false});if(error)throw Error('Unable to load your saved credentials.');return (data||[]).map(normalize)},
++ async save(userId,draft,id){const q=id==null?supabase.from('fets_vault').insert({...draft,user_id:userId}):supabase.from('fets_vault').update(draft).eq('id',id).eq('user_id',userId);const {data,error}=await q.select(columns).single();if(error||!data)throw Error('Save was not confirmed. Your draft is still here.');return normalize(data)},
++ async remove(userId,id){const {data,error}=await supabase.from('fets_vault').delete().eq('id',id).eq('user_id',userId).select('id').single();if(error||!data)throw Error('Removal was not confirmed. Refresh and try again.')},
++ async reauth(userId,email,password){const {data,error}=await supabase.auth.signInWithPassword({email,password});return !error&&data.user?.id===userId}
++};
++const safeUrl=(value:string)=>{try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null}catch{return null}};
++function VaultCard({entry,onEdit,onRemove}:{entry:Entry;onEdit:()=>void;onRemove:()=>void}){
++ const [reveal,setReveal]=useState(false);const [copied,setCopied]=useState('');const [notice,setNotice]=useState('');
++ const copy=async(value:string,label:string)=>{try{await navigator.clipboard.writeText(value);setCopied(label);setNotice('');}catch{setNotice('Copy unavailable. Select the value manually.')}};
++ const link=safeUrl(entry.url);
++ return <article className="wt-vault-card"><header><div className="wt-vault-mark"><LockKeyhole size={24}/></div><span className="wt-provider-tag">{entry.category}</span><div className="wt-vault-actions"><button title="Edit credential" aria-label={'Edit '+entry.title} onClick={onEdit}><Pencil size={15}/></button><button title="Remove credential" aria-label={'Remove '+entry.title} onClick={onRemove}><Trash2 size={15}/></button></div></header><h3>{entry.title}</h3>
++ {link?<a className="wt-launch" href={link} target="_blank" rel="noopener noreferrer"><Link2 size={16}/> Open portal <ArrowUpRight size={16}/></a>:<span className="wt-missing">{entry.url?'Invalid portal URL':'No portal URL saved'}</span>}
++ {entry.username&&<div className="wt-secret-line"><div><span>USERNAME / ID</span><strong>{entry.username}</strong></div><button aria-label={'Copy username for '+entry.title} onClick={()=>copy(entry.username,'username')}>{copied==='username'?<Check size={17}/>:<Copy size={17}/>}</button></div>}
++ {entry.password&&<div className="wt-secret-line"><div><span>PASSWORD</span><strong>{reveal?entry.password:'••••••••••'}</strong></div><button aria-label={(reveal?'Hide':'Reveal')+' password for '+entry.title} onClick={()=>setReveal(v=>!v)}>{reveal?<EyeOff size={17}/>:<Eye size={17}/>}</button><button aria-label={'Copy password for '+entry.title} onClick={()=>copy(entry.password,'password')}>{copied==='password'?<Check size={17}/>:<Copy size={17}/>}</button></div>}
++ {entry.notes&&<p className="wt-vault-note">{entry.notes}</p>}{(copied||notice)&&<small role="status" className="wt-vault-status">{notice||(copied==='username'?'Username copied':'Password copied')}</small>}</article>
++}
++function Editor({initial,onSave,onClose,busy,error}:{initial:Draft;onSave:(v:Draft)=>void;onClose:()=>void;busy:boolean;error:string}){
++ const [draft,setDraft]=useState<Draft>({title:initial.title,category:initial.category,url:initial.url,username:initial.username,password:initial.password,notes:initial.notes});const [visible,setVisible]=useState(false);
++ const f=(key:keyof Draft)=>({value:draft[key],onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setDraft(old=>({...old,[key]:e.target.value}))});
++ return <div className="wt-modal-shade"><form className="wt-editor" aria-modal="true" role="dialog" aria-label="Credential editor" onSubmit={e=>{e.preventDefault();if(draft.title.trim())onSave({...draft,title:draft.title.trim(),category:draft.category.trim()||'General'});}}><header><div><span>YOUR PRIVATE VAULT</span><h2>{initial.title?'Edit credential':'Add credential'}</h2></div><button type="button" aria-label="Close credential editor" onClick={onClose} disabled={busy}><X size={22}/></button></header><div className="wt-editor-grid"><label>Title<input required autoFocus {...f('title')}/></label><label>Category<input {...f('category')}/></label><label className="wt-wide">Portal URL<input placeholder="https://…" {...f('url')}/></label><label>Username / ID<input autoComplete="off" {...f('username')}/></label><label>Password<div className="wt-password-input"><input type={visible?'text':'password'} autoComplete="new-password" {...f('password')}/><button type="button" aria-label={visible?'Hide entered password':'Show entered password'} onClick={()=>setVisible(v=>!v)}>{visible?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label><label className="wt-wide">Notes<textarea rows={3} {...f('notes')}/></label></div>{error&&<p role="alert" className="wt-error">{error}</p>}<footer><button type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="wt-primary" disabled={busy} type="submit">{busy?'Saving…':'Save credential'}</button></footer></form></div>
++}
++export function QuickAccessPage({userId,email,onHome,onFullVault,repository=quickAccessRepository}:{userId:string;email:string;onHome:()=>void;onFullVault?:()=>void;repository?:VaultRepository}){
++ const [entries,setEntries]=useState<Entry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[category,setCategory]=useState('All'),[editing,setEditing]=useState<Entry|Draft|null>(null),[busy,setBusy]=useState(false),[editorError,setEditorError]=useState(''),[exporting,setExporting]=useState(false),[password,setPassword]=useState(''),[exportError,setExportError]=useState('');
++ const revision=useRef(0);const current=useRef(userId);current.current=userId;const lock=useRef(false);
++ const load=async()=>{const rev=++revision.current;setLoading(true);setError('');try{const rows=await repository.list(userId);if(rev===revision.current&&current.current===userId)setEntries(rows)}catch(e){if(rev===revision.current)setError(e instanceof Error?e.message:'Could not load credentials.')}finally{if(rev===revision.current)setLoading(false)}};
++ useEffect(()=>{setEntries([]);setEditing(null);setExporting(false);setPassword('');setNotice('');setError('');setBusy(false);lock.current=false;if(userId)void load();return()=>{revision.current++}},[userId,repository]);
++ const categories=useMemo(()=>['All',...Array.from(new Set(entries.map(e=>e.category))).sort()],[entries]);
++ const shown=entries.filter(e=>(category==='All'||e.category===category)&&[e.title,e.category,e.url].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
++ const save=async(draft:Draft)=>{if(lock.current||!editing)return;if(draft.url&&!safeUrl(draft.url)){setEditorError('Enter a valid HTTP or HTTPS portal URL.');return;}lock.current=true;setBusy(true);setEditorError('');try{const result=await repository.save(userId,draft,'id' in editing?editing.id:undefined);if(current.current!==userId)return;setEntries(old=>[result,...old.filter(r=>r.id!==result.id)]);setEditing(null);setNotice('Credential saved.')}catch(e){if(current.current===userId)setEditorError(e instanceof Error?e.message:'Save was not confirmed.')}finally{if(current.current===userId){lock.current=false;setBusy(false)}}};
++ const remove=async(e:Entry)=>{if(lock.current||!window.confirm('Remove this credential from your vault?'))return;lock.current=true;setBusy(true);setError('');try{await repository.remove(userId,e.id);if(current.current===userId){setEntries(old=>old.filter(r=>r.id!==e.id));setNotice('Credential removed.')}}catch(e){if(current.current===userId)setError(e instanceof Error?e.message:'Removal was not confirmed.')}finally{if(current.current===userId){lock.current=false;setBusy(false)}}};
++ const exportEntries=async()=>{if(lock.current||!password||!email)return;lock.current=true;setBusy(true);setExportError('');try{const ok=await repository.reauth(userId,email,password);if(!ok||current.current!==userId)throw Error('Account verification failed. Nothing was exported.');const fresh=await repository.list(userId);if(current.current!==userId)return;const blob=new Blob([JSON.stringify(fresh.map(({id,...entry})=>entry),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download='fets-vault-export-'+new Date().toISOString().slice(0,10)+'.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setPassword('');setExporting(false);setNotice('Vault exported. Store the file securely.')}catch(e){if(current.current===userId)setExportError(e instanceof Error?e.message:'Export failed.')}finally{if(current.current===userId){lock.current=false;setBusy(false)}}};
++ if(!userId)return <div className="wt-empty">Sign in to view your vault.</div>;
++ return <section className="wt-page wt-access" key={userId}><div className="wt-hero"><div className="wt-hero-content"><button className="wt-back" aria-label="Back to home" onClick={onHome}><ArrowLeft size={15}/> Home</button><span className="wt-kicker"><KeyRound size={16}/> SECURE PORTAL LAUNCHPAD</span><h1>Quick <em>Access.</em></h1><p>All your saved portals and credentials, ready when you need them.</p><div className="wt-hero-meta"><span><ShieldCheck size={15}/> Your account only</span><span>{loading?'Loading…':entries.length+' saved credentials'}</span></div></div><div className="wt-orbit" aria-hidden><span className="wt-orb-ring"/><span className="wt-orb-core"><KeyRound size={60} strokeWidth={1.4}/></span><i/><b/></div></div>
++ <div className="wt-tools"><label className="wt-search"><Search size={18}/><input aria-label="Search credentials" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a portal by name or category…"/></label><div className="wt-vault-toolbar"><button className="wt-primary" onClick={()=>{setEditorError('');setEditing(blank)}}><Plus size={17}/> Add credential</button><button onClick={()=>void load()} disabled={loading||busy} aria-label="Refresh vault"><RefreshCw size={17}/></button><button disabled={!entries.length||busy||!email} onClick={()=>{setPassword('');setExportError('');setExporting(true)}}><Download size={17}/> Export</button>{onFullVault&&<button onClick={onFullVault}>Full F-Vault <ArrowUpRight size={15}/></button>}</div></div>
++ <div className="wt-filter wt-vault-categories" aria-label="Credential categories">{categories.map(c=><button key={c} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c}</button>)}</div>
++ <div className="wt-section-title"><div><span>YOUR PORTALS</span><h2>Saved credentials</h2></div><small>{shown.length} matches</small></div>
++ {error&&<div role="alert" className="wt-error">{error}</div>}{notice&&<div role="status" className="wt-notice">{notice}</div>}
++ {loading?<div className="wt-empty">Loading your private vault…</div>:shown.length?<div className="wt-vault-grid">{shown.map(e=><VaultCard key={e.id} entry={e} onEdit={()=>{setEditorError('');setEditing(e)}} onRemove={()=>void remove(e)}/>)}</div>:<div className="wt-empty"><KeyRound size={27}/><strong>{entries.length?'No matching credentials':'No saved credentials yet'}</strong><p>{entries.length?'Try a different search or category.':'Add a portal to make the next launch quicker.'}</p></div>}
++ <footer className="wt-footer">Passwords are masked until you reveal them. Copy or export only to a trusted destination.</footer>
++ {editing&&<Editor initial={editing} error={editorError} busy={busy} onClose={()=>setEditing(null)} onSave={save}/>}
++ {exporting&&<div className="wt-modal-shade"><form className="wt-editor" role="dialog" aria-modal="true" aria-label="Export credentials" onSubmit={e=>{e.preventDefault();void exportEntries()}}><header><div><span>ACCOUNT VERIFICATION</span><h2>Export credentials</h2></div><button type="button" aria-label="Close export" disabled={busy} onClick={()=>{setPassword('');setExporting(false)}}><X size={20}/></button></header><p>This downloads your own vault in plaintext JSON. Verify with your FETS account password and store the file securely.</p><label>Account password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>{exportError&&<p role="alert" className="wt-error">{exportError}</p>}<footer><button type="button" disabled={busy} onClick={()=>{setPassword('');setExporting(false)}}>Cancel</button><button className="wt-primary" disabled={!password||busy}>{busy?'Verifying…':'Verify & export'}</button></footer></form></div>}
++ </section>
++}
+--- /dev/null
++++ b/fets-point/src/workspace-tools/HelpDeskPage.tsx
+@@ -0,0 +1,19 @@
++import React,{useMemo,useState} from 'react';
++import {ArrowLeft,ArrowUpRight,Headphones,LifeBuoy,Mail,MessageSquare,Phone,Search,ShieldCheck,Sparkles,ExternalLink} from 'lucide-react';
++import {providers, type SupportLink} from './support-directory';
++import './workspace-tools.css';
++const channelIcon={chat:MessageSquare,portal:ExternalLink,phone:Phone,email:Mail,help:LifeBuoy};
++function Channel({link}:{link:SupportLink}){const Icon=channelIcon[link.kind];const web=link.href.startsWith('https://');return <a className="wt-channel" href={link.href} {...(web?{target:'_blank',rel:'noopener noreferrer'}:{})}><Icon size={16}/><span>{link.label}</span><ArrowUpRight size={14}/></a>}
++export function HelpDeskPage({onHome,onCase}:{onHome:()=>void;onCase:()=>void}){
++ const [search,setSearch]=useState('');const [filter,setFilter]=useState<'all'|'active'|'history'>('all');
++ const shown=useMemo(()=>providers.filter(p=>(filter==='all'||(filter==='history'?p.historical:!p.historical))&&[p.name,p.scope,p.detail,...p.links.map(l=>l.label)].join(' ').toLowerCase().includes(search.trim().toLowerCase())),[filter,search]);
++ return <section className="wt-page wt-help">
++ <div className="wt-hero"><div className="wt-hero-content"><button className="wt-back" aria-label="Back to home" onClick={onHome}><ArrowLeft size={15}/> Home</button><span className="wt-kicker"><Headphones size={16}/> SUPPORT NETWORK / FETS</span><h1>Help <em>Desk.</em></h1><p>Find the right support channel, not another general homepage.</p><div className="wt-hero-meta"><span><ShieldCheck size={15}/> Official support destinations</span><span>{providers.length} provider directories</span></div></div><div className="wt-orbit" aria-hidden><span className="wt-orb-ring"/><span className="wt-orb-core"><Headphones size={58} strokeWidth={1.4}/></span><i/><b/></div></div>
++ <div className="wt-tools"><label className="wt-search"><Search size={18}/><input aria-label="Search support channels" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search provider, chat, technical, scheduling…"/></label><div className="wt-filter" aria-label="Provider filter">{([['all','All'],['active','Current routes'],['history','Reference']] as const).map(([v,label])=><button key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{label}</button>)}</div></div>
++ <div className="wt-section-title"><div><span>DIRECT CONNECTIONS</span><h2>Choose your provider</h2></div><small>{shown.length} matches</small></div>
++ <div className="wt-provider-grid">{shown.map(p=><article className="wt-provider" key={p.name} style={{'--provider':p.color} as React.CSSProperties}><div className="wt-provider-top"><span className="wt-provider-mark">{p.short}</span><span className={'wt-provider-tag '+(p.historical?'reference':'')}>{p.scope}</span></div><h3>{p.name}</h3><p>{p.detail}</p><div className="wt-channels">{p.links.map(l=><Channel key={l.href} link={l}/>)}</div></article>)}</div>
++ {!shown.length&&<div className="wt-empty">No matching provider. Try a different search.</div>}
++ <div className="wt-help-note"><div><Sparkles size={23}/><span><strong>Need to record an internal issue first?</strong><small>Use the FETS case queue to keep the follow-up with your team.</small></span></div><button onClick={onCase}>Open Case Desk <ArrowUpRight size={16}/></button></div>
++ <footer className="wt-footer">Provider portals may require sign-in. Use the appropriate staff channel for test-day information; do not share candidate details through general public forms.</footer>
++ </section>
++}
+--- /dev/null
++++ b/fets-point/src/workspace-tools/support-directory.ts
+@@ -0,0 +1,12 @@
++export type SupportLink={label:string;href:string;kind:'chat'|'portal'|'phone'|'email'|'help'};
++export type SupportProvider={name:string;short:string;color:string;scope:string;detail:string;historical?:boolean;links:SupportLink[]};
++export const providers:SupportProvider[]=[
++{name:'Prometric',short:'P',color:'#7257e3',scope:'Test centre operations',detail:'Operational issues, technical incidents and test-hour escalations.',links:[{label:'Operations live chat',href:'https://ehelp.prometric.com/Operations_Support_Chat_All_Direct',kind:'chat'},{label:'iSupport / technical help',href:'https://ehelp.prometric.com/',kind:'portal'},{label:'Test Hour Management',href:'mailto:testhours@prometric.com',kind:'email'}]},
++{name:'Pearson VUE',short:'VUE',color:'#087f95',scope:'Authorised test centre',detail:'Use Connect / ServiceDirect for centre cases. Sign in with your authorised account.',links:[{label:'Connect / ServiceDirect',href:'https://connect.pearsonvue.com/',kind:'portal'},{label:'Support contacts for centres',href:'https://webhelp.pearsonvue.com/WebHelp/ConnectUserManagement/en_us/Support_Contacts.htm',kind:'help'},{label:'Technical chat / phone',href:'https://www.pearsonhelp.com/',kind:'chat'}]},
++{name:'PSI',short:'PSI',color:'#c96a2a',scope:'Test centre helpdesk',detail:'Technical support and regional phone numbers, including India.',links:[{label:'Test Centre Helpdesk',href:'https://helpdesk.psionline.com/hc/en-gb',kind:'portal'},{label:'Chat and regional numbers',href:'https://helpdesk.psionline.com/hc/en-gb/articles/47524440343956-Global-Test-Center-Helpdesk-Support',kind:'chat'},{label:'India technical support',href:'tel:+912271279170',kind:'phone'}]},
++{name:'CELPIP / Paragon',short:'CEL',color:'#c1486f',scope:'Test-day support',detail:'Contact Paragon’s test-day team. The toll-free number may require an approved international calling route.',links:[{label:'Test-day support email',href:'mailto:support@paragontesting.ca',kind:'email'},{label:'Test-day support phone',href:'tel:+18883133812',kind:'phone'},{label:'Official general contact',href:'https://www.celpip.ca/about-us/contact-us/',kind:'help'}]},
++{name:'CMA US / IMA',short:'IMA',color:'#2a6ed1',scope:'Certification & exam delivery',detail:'IMA for membership and certification; Prometric for test-centre delivery and scheduling.',links:[{label:'IMA Support Centre',href:'https://help.imanet.org/',kind:'portal'},{label:'Prometric operations chat',href:'https://ehelp.prometric.com/Operations_Support_Chat_All_Direct',kind:'chat'},{label:'ICMA candidate scheduling',href:'https://www.prometric.com/ICMA',kind:'help'}]},
++{name:'ITTS',short:'ITTS',color:'#1e9376',scope:'Technical & operational support',detail:'Official support page provides live chat, ticket, telephone and email.',links:[{label:'Support desk / live chat',href:'https://ittservices.net/support/',kind:'chat'},{label:'Support email',href:'mailto:support@ittservices.net',kind:'email'},{label:'Support phone',href:'tel:+441226610753',kind:'phone'}]},
++{name:'ACCA',short:'ACCA',color:'#b74357',scope:'On-demand CBE centre support',detail:'Sign in to MyACCA Help to create a case. Centre resources explain the delivery programme.',links:[{label:'MyACCA / create a case',href:'https://accaportal.accaglobal.com/',kind:'portal'},{label:'CBE centre resources',href:'https://www.accaglobal.com/gb/en/learning-provider/computer-based-exam-cbe-centres.html',kind:'help'},{label:'Support department contacts',href:'https://www.accaglobal.com/gb/en/footer-toolbar/contact-us/departments.html',kind:'help'}]},
++{name:'IELTS / IDP',short:'IDP',color:'#826e86',scope:'Reference only',historical:true,detail:'FETS is not currently an IELTS test centre. This is the official general / candidate help centre.',links:[{label:'IELTS India Help Centre',href:'https://ieltsidpindia.com/information/ielts-help-centre',kind:'help'},{label:'General helpline',href:'tel:+919228053999',kind:'phone'}]}
++];
+--- /dev/null
++++ b/fets-point/src/workspace-tools/workspace-tools.css
+@@ -0,0 +1,35 @@
++.wt-page{--accent-wt:#5c49ba;--accent-wt-dark:#3a2789;--wt-ink:#252944;--wt-muted:#5c647d;min-height:100%;padding:clamp(17px,3vw,43px);background:radial-gradient(ellipse at 3% 0%,#e3d8ffb9,transparent 48%),radial-gradient(ellipse at 98% 16%,#c5eaff9e,transparent 48%),linear-gradient(145deg,#f8f7ff,#f1f8ff 60%,#f6efff);color:var(--wt-ink);font-family:Inter,Archivo,system-ui,sans-serif;box-sizing:border-box;overflow-x:hidden}
++.wt-access{--accent-wt:#177b84;--accent-wt-dark:#10566d;background:radial-gradient(ellipse at 0% 0%,#cdf4e6cc,transparent 55%),radial-gradient(ellipse at 90% 8%,#c9d9ffcb,transparent 50%),linear-gradient(145deg,#f4fbf9,#edf7ff 60%,#f8f8ff)}
++.wt-page *{box-sizing:border-box}.wt-page button,.wt-page input,.wt-page textarea,.wt-page a{font:inherit}.wt-page button{cursor:pointer}.wt-page button:disabled{opacity:.55;cursor:not-allowed}.wt-page :focus-visible{outline:3px solid #8d7aec;outline-offset:2px}
++.wt-page h1,.wt-page h2,.wt-page h3,.wt-page p{color:inherit!important;-webkit-text-fill-color:currentColor!important;background:none!important;margin:0}
++.wt-hero{position:relative;overflow:hidden;isolation:isolate;min-height:252px;display:flex;align-items:center;justify-content:space-between;padding:26px clamp(22px,4vw,50px);border:1px solid #ffffffaa;border-radius:30px;background:radial-gradient(ellipse at 80% -45%,#a9e5ff9c,transparent 70%),radial-gradient(ellipse at 15% -10%,#cca1ff96,transparent 50%),linear-gradient(118deg,#352b82,#7758cd 50%,#408dc6 100%);box-shadow:0 20px 47px #56459131,inset 0 1px 0 #ffffff95}
++.wt-access .wt-hero{background:radial-gradient(ellipse at 90% -30%,#a8e7edb0,transparent 62%),radial-gradient(ellipse at 0% 0%,#63dfcbb9,transparent 55%),linear-gradient(115deg,#186966,#268b98 53%,#476bc4);box-shadow:0 20px 47px #267b8830,inset 0 1px 0 #ffffff95}
++.wt-hero-content{position:relative;z-index:2;min-width:0;color:#fff;max-width:70%}.wt-page .wt-hero-content h1,.wt-page .wt-hero-content p{color:#fff!important}
++.wt-back{display:inline-flex;align-items:center;gap:6px;border:1px solid #ffffff55;background:#ffffff1c;color:#fff!important;padding:6px 11px;border-radius:9px;font-size:11px!important;box-shadow:inset 0 1px 0 #fff4}
++.wt-kicker{display:flex;align-items:center;gap:8px;margin-top:24px;font-size:10px;letter-spacing:.15em;font-weight:750;color:#f4eaff}
++.wt-hero h1{font-size:clamp(42px,5vw,76px);line-height:1.04;font-weight:760;letter-spacing:-.065em;margin:7px 0 6px!important;color:#fff!important}
++.wt-hero h1 em{font-family:Georgia,serif;font-weight:400;letter-spacing:-.06em;color:#fbebff;font-style:italic}.wt-access .wt-hero h1 em{color:#d5f9f6}
++.wt-hero p{font-size:14px;line-height:1.5;color:#fff!important;max-width:45ch}
++.wt-hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.wt-hero-meta span{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:#fff;background:#ffffff24;border:1px solid #ffffff55;padding:7px 10px;border-radius:99px;backdrop-filter:blur(12px)}
++.wt-orbit{position:absolute;right:5%;top:50%;transform:translateY(-50%);width:215px;height:215px;display:grid;place-items:center;pointer-events:none}.wt-orb-ring{position:absolute;inset:0;border:1px solid #ffffff65;border-radius:50%;box-shadow:0 0 0 16px #ffffff14,0 0 0 32px #ffffff0a,0 0 0 49px #ffffff0a}.wt-orb-ring:after{content:'';position:absolute;inset:26px;border:1px solid #ffffff7d;border-radius:50%;transform:rotate(-30deg)}.wt-orb-core{position:relative;display:grid;place-items:center;width:125px;height:125px;transform:rotate(-12deg);border-radius:38px;color:#5949aa;background:radial-gradient(circle at 21% 14%,#fff 8%,#e8dcff 36%,#a9d8f0 82%);border:1px solid #fff;box-shadow:inset 0 2px 4px #fff,0 16px 30px #30247347,0 0 35px #d6c5ff7d}.wt-access .wt-orb-core{color:#187e85;background:radial-gradient(circle at 21% 14%,#fff 8%,#cefff1 42%,#a6d7fc 95%)}
++.wt-orbit i,.wt-orbit b{position:absolute;display:block;border-radius:50%;width:17px;height:17px;background:#eff8ff;box-shadow:0 0 18px #fff;top:19px;right:28px}.wt-orbit b{width:10px;height:10px;top:auto;bottom:30px;left:10px;background:#ffe6af}
++.wt-tools{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin:24px 0 14px}.wt-search{min-width:210px;flex:1;max-width:580px;display:flex;align-items:center;gap:10px;padding:12px 15px;border:1px solid #ffffffee;background:#ffffffa8;box-shadow:0 6px 18px #433e8311,inset 0 1px 0 #fff;border-radius:14px;color:var(--accent-wt);backdrop-filter:blur(16px)}.wt-search input{min-width:0;flex:1;padding:0;color:#262a44;background:transparent;border:0;outline:none;font-size:13px}.wt-search input::placeholder{color:#68718a}
++.wt-filter,.wt-vault-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.wt-filter button,.wt-vault-toolbar button{display:inline-flex;align-items:center;gap:6px;padding:10px 13px;min-height:40px;background:#ffffffa8;border:1px solid #fff;border-radius:11px;color:#393b57;font-weight:650;font-size:12px;box-shadow:0 4px 12px #443a7b13,inset 0 1px 0 #fff}.wt-filter button[aria-pressed=true],.wt-page button.wt-primary{color:#fff!important;background:linear-gradient(130deg,var(--accent-wt),#6b72d1);border:1px solid #ffffff75;box-shadow:0 7px 18px #5245ab28,inset 0 1px 0 #fff5}.wt-access button.wt-primary,.wt-access .wt-filter button[aria-pressed=true]{background:linear-gradient(130deg,#198878,#2e79b0)}
++.wt-section-title{display:flex;align-items:flex-end;justify-content:space-between;margin:24px 0 15px;gap:10px}.wt-section-title span{display:block;font-size:10px;color:var(--accent-wt-dark);font-weight:750;letter-spacing:.13em;margin-bottom:5px}.wt-section-title h2{color:#29283f!important;font-size:27px;letter-spacing:-.035em;font-weight:730}.wt-section-title>small{font-size:11px;color:#666984}
++.wt-provider-grid,.wt-vault-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
++.wt-provider,.wt-vault-card{position:relative;min-width:0;display:flex;flex-direction:column;padding:18px;border:1px solid #fff;border-radius:20px;background:linear-gradient(145deg,#ffffffda,#ffffff80);backdrop-filter:blur(20px);box-shadow:0 9px 27px #544b8620,inset 0 1px 0 #fff;overflow:hidden;--provider:#2682a7}
++.wt-provider:before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--provider),transparent 80%);opacity:.83}.wt-provider-top,.wt-vault-card header{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
++.wt-provider-mark,.wt-vault-mark{display:grid;place-items:center;width:45px;height:45px;flex:none;border-radius:14px;border:1px solid #fff;color:var(--provider);background:linear-gradient(135deg,#fff 12%,color-mix(in srgb,var(--provider) 15%,white));box-shadow:0 4px 13px color-mix(in srgb,var(--provider) 20%,transparent),inset 0 1px 0 #fff;font-size:15px;font-weight:850;letter-spacing:-.04em}
++.wt-provider-tag{display:inline-flex;align-items:center;max-width:100%;padding:5px 8px;border-radius:99px;background:color-mix(in srgb,var(--provider) 11%,white);color:color-mix(in srgb,var(--provider) 70%,#232748);font-size:10px;font-weight:700;line-height:1.2}.wt-provider-tag.reference{background:#ece8ef;color:#684b72}
++.wt-provider h3,.wt-vault-card h3{font-size:19px;color:#29283f!important;letter-spacing:-.025em;font-weight:740;margin:17px 0 6px!important;overflow-wrap:anywhere}.wt-provider p{font-size:12px;color:#566078!important;line-height:1.5;min-height:37px;margin-bottom:13px!important}
++.wt-channels{display:grid;gap:7px;margin-top:auto}.wt-channel{display:flex;align-items:center;gap:9px;min-height:39px;padding:9px 10px;border:1px solid #e1ddef;border-radius:10px;color:#3d3863!important;background:#ffffffbd;text-decoration:none;font-size:12px!important;font-weight:660;line-height:1.25}.wt-channel:first-child{color:#fff!important;background:linear-gradient(115deg,var(--provider),color-mix(in srgb,var(--provider) 75%,#2f377d));border-color:#ffffff70;box-shadow:0 4px 10px color-mix(in srgb,var(--provider) 27%,transparent)}.wt-channel span{flex:1;min-width:0;overflow-wrap:anywhere}.wt-channel svg{flex-shrink:0}.wt-channel:hover{border-color:var(--provider);filter:brightness(1.045)}
++.wt-help-note{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;border:1px solid #fff;border-radius:16px;margin-top:22px;padding:15px;background:linear-gradient(120deg,#fff1d7d9,#fff8f0a8);box-shadow:0 4px 16px #94714b19;color:#6b4828}.wt-help-note>div{display:flex;align-items:center;gap:10px}.wt-help-note strong{display:block;font-size:13px}.wt-help-note small{display:block;font-size:11px;margin-top:4px;line-height:1.3}.wt-help-note button{display:flex;align-items:center;gap:6px;border:1px solid #e3c8a5;border-radius:10px;padding:9px 12px;background:#fff;color:#644231;font-size:12px;font-weight:700}
++.wt-footer{margin-top:23px;border-top:1px solid #d7d8e9;padding-top:13px;color:#61657c;font-size:11px;line-height:1.5}
++.wt-vault-card{--provider:#238e8c;gap:10px}.wt-vault-card header .wt-provider-tag{margin-right:auto}.wt-vault-actions{display:flex;gap:5px}.wt-vault-card header button,.wt-secret-line button{display:grid;place-items:center;min-width:34px;height:34px;color:#386b79;background:#ffffffd9;border:1px solid #d9e4e9;border-radius:10px}.wt-vault-card header button:last-child{color:#9b4564}.wt-vault-card h3{margin:4px 0 0!important}.wt-launch{display:flex;align-items:center;gap:7px;border-radius:11px;padding:11px;background:linear-gradient(115deg,#2c998b,#377ab5);color:#fff!important;text-decoration:none;font-size:13px!important;font-weight:700;box-shadow:0 5px 15px #2b88862a}.wt-launch svg:last-child{margin-left:auto}.wt-missing{font-size:11px;color:#73798b}
++.wt-secret-line{display:flex;align-items:center;gap:6px;border:1px solid #e2e7ed;background:#ffffff9f;border-radius:12px;padding:9px 10px;min-width:0}.wt-secret-line>div{flex:1;min-width:0}.wt-secret-line span{display:block;font-size:9px;font-weight:750;letter-spacing:.045em;color:#59677c}.wt-secret-line strong{display:block;font-size:12px;color:#2f445f;line-height:1.5;font-weight:650;overflow-wrap:anywhere}.wt-vault-note{font-size:11px;color:#586178!important;overflow-wrap:anywhere;white-space:pre-wrap}.wt-vault-status{font-size:10px;color:#147267}
++.wt-vault-categories{padding-bottom:3px}.wt-error,.wt-notice{padding:12px 15px;margin:12px 0;border:1px solid #febeb6;border-radius:12px;background:#fff0ed;color:#9e2e3a!important;font-size:13px}.wt-notice{color:#11664f!important;border-color:#a6dccb;background:#e6fff3}.wt-empty{padding:40px 20px;text-align:center;border:1px solid white;background:#ffffffac;border-radius:18px;color:#626982;display:grid;place-items:center;gap:9px;min-height:130px}.wt-empty strong{color:#303950;font-size:17px}.wt-empty p{font-size:12px}
++.wt-modal-shade{position:fixed;inset:0;z-index:10000;background:#22234492;backdrop-filter:blur(12px);display:grid;place-items:center;padding:12px;overflow:auto}
++.wt-editor{width:min(590px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:22px;border-radius:23px;background:linear-gradient(145deg,#fcffff,#eef7f9);border:1px solid #fff;box-shadow:0 22px 70px #111b5b55;color:#30394f}.wt-editor header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:15px}.wt-editor header span{font-size:10px;font-weight:750;letter-spacing:.1em;color:#287880}.wt-editor h2{color:#273e4f!important;font-size:24px;letter-spacing:-.035em}.wt-editor header button,.wt-editor footer button{background:#fff;border:1px solid #d3dfe7;border-radius:10px;color:#36516a;padding:8px 11px}.wt-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wt-editor .wt-wide{grid-column:1/-1}.wt-editor label{display:grid;gap:6px;color:#43576c;font-size:12px;font-weight:680;min-width:0}.wt-editor label input,.wt-editor label textarea{background:#fff;border:1px solid #cbd9e3;border-radius:10px;padding:11px;color:#263b56;width:100%;min-width:0;font-size:14px}.wt-editor p{color:#44536b!important;font-size:13px;line-height:1.5;margin:12px 0!important}.wt-password-input{display:flex;align-items:center;position:relative;min-width:0}.wt-password-input input{padding-right:42px!important}.wt-password-input button{position:absolute;right:6px;border:0;background:none;color:#436c82;padding:7px}.wt-editor footer{display:flex;justify-content:flex-end;align-items:center;gap:9px;margin-top:18px}
++@media(max-width:1120px){.wt-provider-grid,.wt-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
++@media(min-width:1180px) and (max-width:1550px){body:has(.fets-ai-panel) .wt-provider-grid,body:has(.fets-ai-panel) .wt-vault-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
++@media(max-width:640px){.wt-page{padding:13px}.wt-hero{min-height:213px;padding:17px;border-radius:22px}.wt-hero-content{max-width:86%}.wt-hero h1{font-size:43px}.wt-kicker{margin-top:18px;font-size:8px}.wt-hero p{max-width:27ch;font-size:12px}.wt-hero-meta{margin-top:12px;gap:5px}.wt-hero-meta span{font-size:9px;padding:5px 7px}.wt-orbit{width:108px;height:108px;right:-14px;top:43%;opacity:.65}.wt-orb-core{width:70px;height:70px;border-radius:22px}.wt-orb-core svg{width:34px;height:34px}.wt-orb-ring:after{inset:10px}.wt-orbit i{width:9px;height:9px;right:17px}.wt-orbit b{display:none}.wt-tools{margin:15px 0 12px;gap:9px}.wt-search{width:100%;max-width:100%;flex-basis:100%}.wt-search input{font-size:16px}.wt-filter button,.wt-vault-toolbar button{font-size:11px;padding:8px 10px;min-height:38px}.wt-section-title{margin:18px 0 11px}.wt-section-title h2{font-size:22px}.wt-provider-grid,.wt-vault-grid{grid-template-columns:1fr;gap:11px}.wt-provider,.wt-vault-card{border-radius:17px;padding:15px}.wt-provider h3{margin-top:12px!important}.wt-provider p{min-height:0}.wt-channel{min-height:44px}.wt-editor{padding:16px;border-radius:19px}.wt-editor-grid{grid-template-columns:1fr}.wt-editor .wt-wide{grid-column:auto}.wt-editor label input,.wt-editor label textarea{font-size:16px}}
+--- /dev/null
++++ b/fets-point/src/workspace-tools/workspace-tools.test.tsx
+@@ -0,0 +1,49 @@
++import React from 'react';
++import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
++import {afterEach,expect,it,vi} from 'vitest';
++import {QuickAccessPage} from './QuickAccessPage';
++import {HelpDeskPage} from './HelpDeskPage';
++import {appDestination,initialAppTab,mobileRedesignPage,usesRedesignShell} from '../redesign/home-navigation';
++vi.mock('../lib/supabase',()=>({supabase:{}}));
++afterEach(cleanup);
++const entry={id:1,title:'Fixture Portal',category:'Testing',url:'https://example.com/',username:'sample-user',password:'fixture-only-secret',notes:'Sample notes'};
++const other={...entry,id:2,title:'Other Portal',category:'General',password:''};
++const fixture=()=>({list:vi.fn(async()=>[entry,other]),save:vi.fn(async(_u,d)=>({...d,id:3})),remove:vi.fn(async()=>{}),reauth:vi.fn(async()=>false)});
++it('retains owner-scoped loading, masked credentials, filtering and verified save',async()=>{
++ const repo=fixture();const home=vi.fn();render(<QuickAccessPage userId="fixture-owner" email="fixture@example.com" onHome={home} repository={repo}/>);
++ await screen.findByText('Fixture Portal');expect(repo.list).toHaveBeenCalledWith('fixture-owner');
++ expect(screen.queryByText('fixture-only-secret')).not.toBeInTheDocument();
++ fireEvent.click(screen.getByRole('button',{name:'Reveal password for Fixture Portal'}));expect(screen.getByText('fixture-only-secret')).toBeInTheDocument();
++ fireEvent.click(screen.getByRole('button',{name:'Hide password for Fixture Portal'}));expect(screen.queryByText('fixture-only-secret')).not.toBeInTheDocument();
++ fireEvent.change(screen.getByRole('textbox',{name:'Search credentials'}),{target:{value:'Other'}});expect(screen.queryByText('Fixture Portal')).not.toBeInTheDocument();
++ fireEvent.change(screen.getByRole('textbox',{name:'Search credentials'}),{target:{value:''}});
++ fireEvent.click(screen.getByRole('button',{name:'Add credential'}));const modal=screen.getByRole('dialog',{name:'Credential editor'});
++ fireEvent.change(within(modal).getByLabelText('Title'),{target:{value:'New fixture'}});
++ fireEvent.change(within(modal).getByLabelText('Portal URL'),{target:{value:'https://example.com/fixture'}});
++ fireEvent.click(within(modal).getByRole('button',{name:'Save credential'}));await screen.findByText('New fixture');expect(repo.save).toHaveBeenCalledWith('fixture-owner',expect.objectContaining({title:'New fixture'}),undefined);
++ fireEvent.click(screen.getByRole('button',{name:'Back to home'}));expect(home).toHaveBeenCalledOnce();
++});
++it('keeps a failed draft, does not report a write as saved, does not export on failed reauthentication',async()=>{
++ const repo=fixture();repo.save.mockRejectedValueOnce(Error('Save was not confirmed.'));
++ render(<QuickAccessPage userId="fixture-owner" email="fixture@example.com" onHome={vi.fn()} repository={repo}/>);
++ await screen.findByText('Fixture Portal');
++ fireEvent.click(screen.getByRole('button',{name:'Edit Fixture Portal'}));const modal=screen.getByRole('dialog',{name:'Credential editor'});
++ fireEvent.click(within(modal).getByRole('button',{name:'Save credential'}));await screen.findByText('Save was not confirmed.');expect(within(modal).getByLabelText('Title')).toHaveValue('Fixture Portal');
++ fireEvent.click(within(modal).getByRole('button',{name:'Cancel'}));
++ fireEvent.click(screen.getByRole('button',{name:'Export'}));const exp=screen.getByRole('dialog',{name:'Export credentials'});
++ fireEvent.change(within(exp).getByLabelText('Account password'),{target:{value:'incorrect'}});fireEvent.click(within(exp).getByRole('button',{name:'Verify & export'}));
++ await screen.findByText('Account verification failed. Nothing was exported.');expect(repo.reauth).toHaveBeenCalledWith('fixture-owner','fixture@example.com','incorrect');
++});
++it('routes staff to direct provider assistance, preserves IELTS as reference, and supports filtering',()=>{
++ const home=vi.fn();const onCase=vi.fn();render(<HelpDeskPage onHome={home} onCase={onCase}/>);
++ expect(screen.getByRole('link',{name:'Operations live chat'})).toHaveAttribute('href','https://ehelp.prometric.com/Operations_Support_Chat_All_Direct');
++ expect(screen.getByRole('link',{name:'Connect / ServiceDirect'})).toHaveAttribute('href','https://connect.pearsonvue.com/');
++ expect(screen.getByRole('link',{name:'Test-day support email'})).toHaveAttribute('href','mailto:support@paragontesting.ca');
++ expect(screen.getByRole('link',{name:'India technical support'})).toHaveAttribute('href','tel:+912271279170');
++ fireEvent.click(screen.getByRole('button',{name:'Reference'}));expect(screen.getByText('IELTS / IDP')).toBeInTheDocument();expect(screen.queryByText('Prometric')).not.toBeInTheDocument();
++ fireEvent.click(screen.getByRole('button',{name:'All'}));fireEvent.change(screen.getByRole('textbox',{name:'Search support channels'}),{target:{value:'ITTS'}});expect(screen.getByText('ITTS',{selector:'h3'})).toBeInTheDocument();expect(screen.queryByText('CMA US / IMA')).not.toBeInTheDocument();
++ fireEvent.click(screen.getByRole('button',{name:'Open Case Desk'}));expect(onCase).toHaveBeenCalledOnce();
++});
++it('keeps both tools reachable on direct URLs and both responsive shells',()=>{
++ for(const path of ['quick-access','help-desk']){expect(initialAppTab('/'+path,'')).toBe(path);expect(appDestination(path).path).toBe('/'+path);expect(usesRedesignShell(path,true)).toBe(true);expect(usesRedesignShell(path,false)).toBe(true);expect(mobileRedesignPage(path,'/'+path,'')).toBe(path);}
++});
