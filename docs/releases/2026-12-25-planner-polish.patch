@@ -1,0 +1,211 @@
+--- a/fets-point/src/redesign/planning-pages.css
++++ b/fets-point/src/redesign/planning-pages.css
+@@ -30,3 +30,46 @@
+ @media(max-width:650px){.planning-calendar-actions {width:100%;}.planning-calendar-actions>div:first-child {flex:1;min-width:150px;}.planning-calendar-actions input {width:100%;}.planning-calendar-actions>button {flex-shrink:0;}.planning-calendar .grid-cols-7 {min-width:800px;}}
+ 
+ .planning-data-error {padding:14px 18px;margin:18px 0;background:#f7e9db;color:#835c37;border:1px solid #e6cfb8;border-radius:9px;font-size:12px;}
++
++/* Calendar only: match the blue planner chrome without recolouring other tools. */
++.planning-calendar.calendar-workspace.planning-calendar {
++  --page-bg:#edf3f7;--card-bg:#ffffff;--recessed-bg:#f1f6fa;
++  --text-primary:#223f53;--text-secondary:#52697a;--text-accent:#245a78;
++  --accent-mint:#245a78;--accent-mint-hover:#173e59;--accent-mint-glow:#245a7815;
++  --border-color:#d3dee7;--border-color-hover:#65879c;
++  --ink:#223f53;--ink-2:#4d6577;--ink-3:#52697a;--ink-4:#52697a;
++  --accent:#245a78;--accent-ink:#fff;--accent-soft:#e6eff6;
++  --panel:#fff;--panel-2:#f1f6fa;--panel-3:#fff;--inset:#f1f6fa;
++  --hairline:#d3dee7;--glass:#fff;--glass-2:#f1f6fa;
++  background:#edf3f7 !important;color:#223f53 !important;
++}
++.planning-calendar.calendar-workspace .month-day-cell-premium {
++  background:#fff !important;border-color:#dbe5ec !important;
++  padding:12px !important;min-height:150px !important;
++  transition:background .12s ease !important;
++}
++.planning-calendar.calendar-workspace .month-day-cell-premium.weekend {background:#f5f8fb !important}
++.planning-calendar.calendar-workspace .month-day-cell-premium.today {background:#eaf3f9 !important;outline-color:#245a78}
++.planning-calendar.calendar-workspace .month-day-cell-premium:hover {background:#edf5fa !important}
++.planning-calendar.calendar-workspace .calendar-cell-date {font-size:16px;color:#27495e}
++.planning-calendar.calendar-workspace .calendar-cell-today {color:#fff !important}
++.planning-calendar.calendar-workspace .calendar-cell-exams {gap:7px}
++.planning-calendar.calendar-workspace .calendar-cell-exam {
++  border-left:3px solid #9cbacc;background:#f2f7fa;
++  border-radius:5px;padding:6px 7px;line-height:1.4;
++}
++.planning-calendar.calendar-workspace .calendar-cell-exam strong {color:#203d50}
++.planning-calendar.calendar-workspace .calendar-cell-exam > span,.planning-calendar.calendar-workspace .calendar-cell-more {color:#476273;font-size:11px}
++.planning-calendar.calendar-workspace .calendar-cell-totals {color:#254e69;border-color:#d4dfe7;font-variant-numeric:tabular-nums}
++.planning-calendar.calendar-workspace .calendar-cell-totals > span:first-child {font-weight:750}
++.planning-calendar.calendar-workspace .grid-cols-7:first-child {background:#e5eef5}
++.planning-calendar.calendar-workspace .grid-cols-7:first-child > div {color:#34566d !important;font-size:11px;letter-spacing:normal}
++.planning-calendar.calendar-workspace .rounded-2xl.overflow-hidden {border-color:#c8d7e3;border-radius:12px;overscroll-behavior-x:contain}
++.planning-calendar.calendar-workspace .calendar-seat-summary {border-color:#c8d7e3}
++@media(max-width:700px){
++  .planning-calendar.calendar-workspace .grid-cols-7 {min-width:770px}
++  .planning-calendar.calendar-workspace .month-day-cell-premium {padding:9px !important}
++}
++@media(prefers-reduced-motion:reduce){
++  .planning-calendar.calendar-workspace .month-day-cell-premium{transition:none !important}
++}
+--- a/fets-point/src/calendar-insights/chrome.css
++++ b/fets-point/src/calendar-insights/chrome.css
+@@ -546,3 +546,63 @@
+     transition: none !important;
+   }
+ }
++
++/* Schedule atlas: a restrained blue planner, with the existing controls intact. */
++.calendar-workspace .cal-chrome {
++  --cal-ink:#203d50;
++  --cal-muted:#4f6575;
++  --cal-line:#d4dfe7;
++  --cal-accent:#245a78;
++  margin-bottom:18px;
++}
++.calendar-workspace .cal-heading {
++  padding:22px 24px;
++  background:#193b50;
++  border:1px solid #163247;
++  border-radius:16px;
++  color:#fff;
++  box-shadow:0 5px 16px #182d4112;
++}
++.calendar-workspace .cal-chrome .cal-heading h1 {
++  color:#f9fcff !important;
++  font-size:40px !important;
++}
++.calendar-workspace .cal-heading p {color:#d7e6ef !important}
++.calendar-workspace .cal-heading p span {border-color:#6c899a}
++.calendar-workspace .cal-heading .cal-secondary {
++  background:#274b60;color:#fff;border-color:#658091;
++}
++.calendar-workspace .cal-heading .cal-secondary:hover {background:#365e75}
++.calendar-workspace .cal-heading .cal-primary {
++  background:#dcedf5;color:#15384b;border-color:#dcedf5;
++}
++.calendar-workspace .cal-heading .cal-primary:hover {background:#fff}
++.calendar-workspace .cal-month-ledger {
++  border-radius:12px;
++  border-color:#cfdee8;
++  background:#fafdff;
++  padding:16px 22px;
++}
++.calendar-workspace .cal-month-ledger dd {color:#245a78;font-size:30px}
++.calendar-workspace .cal-summary-scope strong {font-size:16px}
++.calendar-workspace .cal-control-band {border-color:#cfdee8;border-radius:12px}
++.calendar-workspace .cal-view-switch {background:#edf3f7;border-color:#d4dfe7}
++.calendar-workspace .cal-view-switch button[aria-pressed="true"] {
++  background:#245a78;color:#fff;box-shadow:none;
++}
++.calendar-workspace .cal-filter-row {border-top-color:#dce6ec}
++.calendar-workspace .cal-search,.calendar-workspace .cal-provider select {background:#f7fafc}
++.calendar-workspace .cal-period-switch button {border:1px solid #d4dfe7}
++.calendar-workspace .cal-period-switch button:hover {background:#e8f0f5}
++.calendar-workspace .cal-chrome .cal-period-switch h2 {font-size:18px}
++@media(max-width:700px){
++  .calendar-workspace .cal-heading {padding:17px 12px;gap:14px}
++  .calendar-workspace .cal-chrome .cal-heading h1 {font-size:34px !important}
++  .calendar-workspace .cal-heading-actions {gap:5px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr)}
++  .calendar-workspace .cal-heading-actions .cal-button {white-space:normal;line-height:1.25;padding:7px 4px;font-size:11px}
++  .calendar-workspace .cal-heading-actions .cal-button svg {flex-shrink:0;width:14px}
++  .calendar-workspace .cal-month-ledger {padding:12px}
++  .calendar-workspace .cal-month-ledger dd {font-size:25px}
++  .calendar-workspace .cal-month-ledger dt {overflow-wrap:anywhere}
++  .calendar-workspace .cal-chrome .cal-period-switch h2 {font-size:14px}
++}
+--- a/fets-point/src/calendar-insights/overlay.css
++++ b/fets-point/src/calendar-insights/overlay.css
+@@ -107,3 +107,16 @@
+     scroll-behavior: auto !important;
+   }
+ }
++
++/* Keep the session details and entry form legible in the matching planner palette. */
++.fets-calendar-overlay.fets-calendar-overlay[role="dialog"] {
++  --card-bg:#fff !important;--recessed-bg:#eef4f8 !important;
++  --text-primary:#203d50 !important;--text-secondary:#486274 !important;
++  --text-accent:#245a78 !important;--accent-mint:#245a78 !important;
++  --accent-mint-hover:#173e59 !important;--border-color:#cfdee8 !important;
++  --ink-2:#486274 !important;color-scheme:light;
++}
++.fets-calendar-overlay .calendar-detail-session {background:#f8fbfd;border-left:3px solid #9cbacc}
++.fets-calendar-overlay :is(p,label,h5) {color:var(--text-primary) !important;-webkit-text-fill-color:currentColor}
++.fets-calendar-overlay label {font-size:12px !important;letter-spacing:normal !important;text-transform:none !important}
++.fets-calendar-overlay :is(input,select,textarea) {background:#fff !important;color:#203d50 !important;border-color:#bdcfdc !important;min-height:42px}
+--- a/fets-point/src/roster-workspace/roster-workspace.css
++++ b/fets-point/src/roster-workspace/roster-workspace.css
+@@ -1225,3 +1225,74 @@
+   color: #344e58;
+   background: #f7f9fa;
+ }
++
++/* Team duty board: violet ink and linen-like surfaces, retaining semantic shift colours. */
++.rw.rw {
++  --rw-ink:#37334b;--rw-muted:#625c74;--rw-line:#dedbe7;
++  --rw-bg:#f4f2f8;--rw-accent:#554779;
++  background:var(--rw-bg);color:var(--rw-ink);
++}
++.rw .rw-header {
++  background:#413753;border:1px solid #352c46;border-radius:16px;
++  padding:21px 24px;color:#fff;margin-bottom:16px;
++}
++.rw .rw-header .rw-eyebrow {color:#ded6ed;letter-spacing:.65px;font-size:11px}
++.rw .rw-header h1 {color:#fff !important;-webkit-text-fill-color:currentColor !important;background:none !important;font-size:40px;margin:6px 0 0}
++.rw .rw-header-actions button {background:#524763;color:#fff;border-color:#89799d;min-height:42px}
++.rw .rw-header-actions button:hover {background:#66577b}
++.rw .rw-header-actions .rw-primary {background:#eee6f9;color:#3f3158;border-color:#eee6f9}
++.rw .rw-header-actions .rw-primary:hover {background:#fff}
++.rw .rw-toolbar {background:#fff;border:1px solid var(--rw-line);border-radius:12px;padding:12px;gap:10px}
++.rw .rw-toolbar nav button[aria-current],.rw .rw-segment button[aria-pressed="true"] {background:#554779;color:#fff;box-shadow:none}
++.rw .rw-toolbar nav button:not([aria-current]) {color:#554d66}
++.rw .rw-period input {background:#f6f3fa;color:#413753;font-weight:650;border-radius:6px}
++.rw .rw-period .rw-icon {border-color:#dedbe7}
++.rw .rw-subtoolbar {margin:14px 0 12px;gap:10px}
++.rw .rw-search input {background:#fff;border:1px solid #d4cede;color:#37334b}
++.rw .rw-segment {border-color:#d4cede;background:#eae5f0}
++.rw .rw-week-nav {color:#514760;font-size:12px}
++.rw .rw-grid-wrap {border-color:#cec8dc;box-shadow:0 4px 16px #4137530a}
++.rw .rw-grid th,.rw .rw-grid td {border-color:#e8e5ef}
++.rw .rw-grid thead th {background:#eae5f1;color:#413753}
++.rw .rw-grid thead th:first-child {background:#e2dbea;color:#413753}
++.rw .rw-grid thead th > span {color:#554d66;font-size:11px}
++.rw .rw-grid thead th strong {font-size:17px}
++.rw .rw-grid thead th.today {background:#554779;color:#fff}
++.rw .rw-grid thead th.today > span {color:#eee6f9}
++.rw .rw-grid td.today {background:#eee8f7}
++.rw .rw-grid tbody th {background:#fbfaff;color:#37334b;font-size:13px}
++.rw .rw-grid th small {font-size:10px;color:#625c74}
++.rw .rw-grid tbody tr:nth-child(even) td:not(.today) {background:#fbfaff}
++.rw .rw-cell {font-size:11px;font-weight:700;min-height:39px;border-radius:5px}
++.rw .rw-cell.empty {color:#777084}
++.rw .rw-cell:not(:disabled):hover {outline:2px solid #594b79;outline-offset:-2px}
++.rw .rw-code-legend {background:#fff;border:1px solid var(--rw-line);border-radius:10px;margin-top:12px;padding:12px;color:#514760;font-size:12px}
++.rw .rw-footnote {color:#625c74;font-size:11px}
++.rw .rw-attendance {border-color:var(--rw-line)}
++.rw .rw-analysis-heading h2,.rw .rw-measures strong {color:#413753 !important}
++.rw .rw-analysis-heading p,.rw .rw-method,.rw .rw-measures small,.rw .rw-measures span {color:#625c74 !important}
++.rw .rw-review thead th,.rw .rw-detail thead th {background:#eae5f1;color:#413753}
++.rw-dialog.rw-dialog {border-color:#cec8dc;color:#37334b;--rw-ink:#37334b}
++.rw-dialog.rw-dialog :is(h2,h3,label) {color:#413753 !important;-webkit-text-fill-color:currentColor !important}
++.rw-dialog.rw-dialog label {font-size:12px}
++.rw-dialog.rw-dialog small {color:#625c74}
++.rw-dialog.rw-dialog :is(input,select,textarea) {border-color:#cec8dc;color:#37334b;background:#fff}
++.rw-dialog.rw-dialog .rw-primary,.rw .rw-primary {background:#554779;color:#fff;border-color:#554779}
++.rw-dialog.rw-dialog .rw-primary:hover,.rw .rw-primary:hover {background:#413753}
++.rw :is(button,input,select):focus-visible,.rw-dialog :is(button,input,select):focus-visible {outline-color:#705c9a}
++@media(max-width:700px){
++  .rw .rw-header {padding:15px 13px;flex-direction:column;align-items:stretch;gap:12px}
++  .rw .rw-header h1 {font-size:34px}
++  .rw .rw-header .rw-eyebrow {font-size:10px}
++  .rw .rw-header-actions {flex-direction:row;flex-wrap:wrap;gap:6px}
++  .rw .rw-header-actions button {flex:1 1 auto;min-height:44px;padding:7px 8px}
++  .rw .rw-toolbar {padding:8px}
++  .rw .rw-toolbar nav {padding-bottom:7px}
++  .rw .rw-period input {flex:1;min-width:0;width:auto}
++  .rw .rw-period .rw-icon {height:38px;min-height:38px}
++  .rw .rw-grid th:first-child {width:125px}
++  .rw .rw-grid tbody th {font-size:11px;padding:7px}
++  .rw .rw-cell {min-height:42px}
++  .rw .rw-code-legend {gap:9px 13px;font-size:11px}
++  .rw-dialog.rw-dialog :is(input:not([type="checkbox"]),select,textarea) {font-size:16px;min-height:44px}
++}
