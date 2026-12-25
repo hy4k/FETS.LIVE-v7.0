@@ -31,7 +31,7 @@ import { BranchIndicator } from './components/BranchIndicator';
 import { MobileHome } from './components/MobileHome';
 import { MobileCalendarView as MobileCalendar } from './components/MobileCalendarView';
 import { MobileRegisterView as MobileRegister } from './components/MobileRegisterView';
-import { MobileIncidentManager } from './components/MobileIncidentManager';
+import { CaseDesk } from './case-desk/CaseDesk';
 
 import { supabase } from './lib/supabase';
 import { useIsMobile, useScreenSize } from './hooks/use-mobile';
@@ -238,7 +238,7 @@ function AppContent() {
           <FetsIntelligence initialQuery={aiQuery} />
         </Suspense>
       );
-      if (activeTab === 'incident-log') return <MobileIncidentManager />;
+      if (activeTab === 'incident-log') return <CaseDesk branch={activeBranch} setActive={() => setActiveTab('command-center')} />;
       if (activeTab === 'access-hub') return <AccessHubPage />;
       if (activeTab === 'user-management') return <UserManagement onNavigate={setActiveTab} />;
       if (activeTab === 'profile') return <FetsProfilePage />;
@@ -277,6 +277,7 @@ function AppContent() {
       if (activeTab === 'fets-calendar') subPage = 'calendar';
       else if (activeTab === 'fets-roster') subPage = 'roster';
       else if (activeTab === 'my-desk') subPage = 'desk';
+      else if (activeTab === 'incident-log') subPage = 'case';
       else if (activeTab === 'command-center') subPage = 'live';
       else subPage = activeTab;
 

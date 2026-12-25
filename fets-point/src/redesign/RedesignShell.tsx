@@ -28,7 +28,7 @@ import { isStaffRosterVisible } from "../utils/rosterVisibility";
 import * as DD from "./dutyData";
 import html2canvas from "html2canvas";
 import { computePay, payslipHtml } from "./payroll";
-import { FetsIncidentPremium } from "../components/FetsIncidentPremium";
+import { CaseDesk } from "../case-desk/CaseDesk";
 import FetsRoster from "../components/FetsRosterPremium";
 import { FetsCalendarPremium as FetsCalendar } from "../components/FetsCalendarPremium";
 import { MobileCalendarView as MobileCalendar } from "../components/MobileCalendarView";
@@ -7272,7 +7272,7 @@ const STATUS_META = {
 const STATUS_ORDER = ["open", "progress", "resolved"];
 
 function RaiseCasePage({ branch, setActive }) {
-  return <FetsIncidentPremium branch={branch} setActive={setActive} />;
+  return <CaseDesk branch={branch} setActive={setActive} />;
 }
 const FieldLabel = ({ children }) => null;
 const ChipRow = ({ options, value, onChange, multi, format }) => null;
