@@ -1,0 +1,351 @@
+--- a/fets-point/src/redesign/OperationsHome.tsx
++++ b/fets-point/src/redesign/OperationsHome.tsx
+@@ -1,11 +1,20 @@
+ import React, { useEffect, useState } from 'react';
+-import { ArrowUpRight, Check, Newspaper, Radio, Coffee, Headphones, KeyRound, MessageCircle, ShieldCheck, Monitor } from 'lucide-react';
++import { ArrowUpRight, Check, Newspaper, Radio, Coffee, Headphones, KeyRound, MessageCircle, ShieldCheck, Monitor, CalendarDays, Users } from 'lucide-react';
+ import './operations-home.css';
+ import { usePaperBadge } from '../newspaper/badge';
+ 
+ type Props = { userName?: string; branch: string; navigate: (page: string) => void; openDrawer: (drawer: string) => void };
++type Kind = 'daily'|'shift'|'calendar'|'roster'|'lab'|'case'|'systems'|'vault'|'help'|'desk';
+ 
+-function ActionArtwork({ kind }: { kind: 'daily' | 'shift' | 'lab' | 'case' }) {
++function ActionArtwork({ kind }: { kind: Kind }) {
++  const graphic = { calendar: CalendarDays, roster: Users, systems: Monitor, vault: KeyRound, help: Headphones, desk: Coffee } as const;
++  if (kind in graphic) {
++    const Icon = graphic[kind as keyof typeof graphic];
++    return <span className={`oh-art oh-art-${kind} oh-object-art`} aria-hidden="true">
++      <span className="oh-object-shadow"/><span className="oh-object-back"/><span className="oh-object-face"><Icon size={32} strokeWidth={1.8}/><span className="oh-object-line"/><span className="oh-object-line short"/></span>
++      <span className="oh-object-stud"><span/></span>
++    </span>;
++  }
+   return <span className={`oh-art oh-art-${kind}`} aria-hidden="true">
+     {kind === 'daily' ? <><span className="oh-daily-back" /><span className="oh-daily-card"><span className="oh-daily-split-l" /><span className="oh-daily-split-r" /><Radio size={24} className="oh-daily-icon" /><span className="oh-daily-dot" /></span></> : kind === 'shift' ? <><span className="oh-paper-back" /><span className="oh-clipboard"><span className="oh-clip" /><Newspaper size={23}/><i/><i/><i/><span className="oh-paper-check"><Check size={15}/></span></span></>
+       : kind === 'lab' ? <><span className="oh-bubble-back"><MessageCircle size={28}/></span><span className="oh-bubble-front"><i/><i/><i/></span><span className="oh-spark">✦</span></>
+@@ -23,6 +32,19 @@
+   return <div className="oh-clock"><time dateTime={now.toISOString()} aria-label={`India time ${time}`}>{time.slice(0, 5)}<small>:{time.slice(6)}</small><span>IST</span></time><span>{now.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div>;
+ }
+ 
++type Tile = { title: string; description: string; kind: Kind; page?: string; href?: string; drawer?: string; badge?: number | null };
++function WorkspaceTile({tile, onOpen}: {tile:Tile; onOpen:()=>void}) {
++  return <button className={`oh-primary-action oh-square-tile oh-action-${tile.kind}`} aria-label={tile.title} aria-describedby={`oh-${tile.kind}-description`} onClick={onOpen}>
++    <ActionArtwork kind={tile.kind}/>
++    <span className="oh-action-arrow" aria-hidden="true"><ArrowUpRight size={18}/></span>
++    <span className="oh-action-copy">
++      <strong>{tile.title}</strong>
++      {tile.badge != null && tile.badge > 0 && <span className="oh-news-badge" aria-label={tile.badge + ' unread or updated editions'}>{tile.badge} unread</span>}
++      <span id={`oh-${tile.kind}-description`} className="oh-action-description">{tile.description}</span>
++    </span>
++  </button>;
++}
++
+ export default function OperationsHome({ userName = 'Welcome', branch, navigate, openDrawer }: Props) {
+   const [now, setNow] = useState(() => new Date());
+   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 60000); return () => window.clearInterval(timer); }, []);
+@@ -31,36 +53,33 @@
+   const firstName = userName.trim();
+   const greeting = firstName && firstName !== 'Welcome' ? `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${firstName}.` : 'Welcome back.';
+   const newsCount = usePaperBadge();
+-  const actions = [
+-    { title: 'FETS Live', description: 'Daily exams, duty roster & WhatsApp alerts', kind: 'daily' as const, href: '/daily' },
+-    { title: 'FETS NEWS', description: 'Latest edition and archive', kind: 'shift' as const, page: 'fets-news' },
+-    { title: 'The Lab', description: 'Messages, ideas & your personal work', kind: 'lab' as const, page: 'fets-chat' },
+-    { title: 'Raise a case', description: 'Report an incident. Get it resolved.', kind: 'case' as const, page: 'case' },
++  const actions: Tile[] = [
++    { title: 'FETS Live', description: 'Daily exams & duty roster', kind: 'daily', href: '/daily' },
++    { title: 'FETS NEWS', description: 'Latest edition & archive', kind: 'shift', page: 'fets-news', badge: newsCount },
++    { title: 'Calendar', description: 'Exam dates & sessions', kind: 'calendar', page: 'calendar' },
++    { title: 'Roster', description: 'Shifts & team coverage', kind: 'roster', page: 'roster' },
++    { title: 'The Lab', description: 'Messages, ideas & team work', kind: 'lab', page: 'fets-chat' },
++    { title: 'Raise a case', description: 'Report & resolve an issue', kind: 'case', page: 'case' },
+   ];
+-  const tools = [
+-    { title: 'Quick access', description: 'Portals & credentials', icon: KeyRound, action: () => openDrawer('vault') },
+-    { title: 'Help desk', description: 'Your support channels', icon: Headphones, action: () => openDrawer('help') },
+-    { title: 'My Desk', description: 'Your personal view inside the Lab', icon: Coffee, action: () => navigate('desk') },
++  const tools: Tile[] = [
++    { title: 'System Manager', description: 'Workstations & equipment', kind: 'systems', page: 'systems-overview' },
++    { title: 'Quick access', description: 'Portals & credentials', kind: 'vault', drawer: 'vault' },
++    { title: 'Help desk', description: 'Your support channels', kind: 'help', drawer: 'help' },
++    { title: 'My Desk', description: 'Your personal workspace', kind: 'desk', page: 'desk' },
+   ];
+-  return <div className="operations-home">
++  const activate = (tile:Tile) => { if(tile.href) window.location.href=tile.href; else if(tile.drawer)openDrawer(tile.drawer);else if(tile.page)navigate(tile.page); };
++  return <div className="operations-home oh-tiles-home">
+     <section className="oh-workspace" aria-label="Your workspace">
+       <header className="oh-welcome">
+-        <div className="oh-welcome-copy"><span className="oh-workspace-label"><span/>Your workspace</span><h1>{greeting}</h1><p>A clear view of today. A place to move it forward.</p></div>
++        <div className="oh-welcome-copy"><span className="oh-workspace-label"><span/>{label} / Your workspace</span><h1>{greeting}</h1><p>A clear view of today. A place to move it forward.</p></div>
+         <HomeClock/>
+       </header>
+-      <div className="oh-workspace-content">
+-        <nav className="oh-primary-actions" aria-label="Your workspaces">{actions.map(action => <button className={`oh-primary-action oh-action-${action.kind}`} key={action.title} aria-label={action.title} aria-describedby={`oh-${action.kind}-description`} onClick={() => ('href' in action && action.href ? (window.location.href = action.href) : navigate(action.page!))}><ActionArtwork kind={action.kind}/><span className="oh-action-arrow" aria-hidden="true"><ArrowUpRight size={18}/></span><span className="oh-action-copy"><strong>{action.title}</strong>{'page' in action && action.page === 'fets-news' && newsCount !== null && newsCount > 0 && <span aria-label={newsCount + ' unread or updated editions'}>{newsCount} unread or updated</span>}<span id={`oh-${action.kind}-description`}>{action.description}</span></span></button>)}</nav>
+-      </div>
++      <nav className="oh-primary-actions oh-square-grid" aria-label="Your workspaces">{actions.map(tile=><WorkspaceTile key={tile.kind} tile={tile} onOpen={()=>activate(tile)}/>)}</nav>
+     </section>
+-    <section className="oh-features" aria-label="More features">
+-      <div className="oh-features-heading"><div><span>YOUR OPERATIONS</span><h2>More ways to get things done</h2></div><small>{label}</small></div>
+-      <button className="oh-system-feature" onClick={() => navigate('systems-overview')} aria-label="System Manager">
+-        <span className="oh-system-icon"><Monitor size={30}/></span>
+-        <span className="oh-system-copy"><small>01 / SYSTEMS</small><strong>System Manager</strong><span>Workstations, equipment and their details in one place.</span></span>
+-        <span className="oh-system-arrow"><ArrowUpRight size={20}/></span>
+-      </button>
++    <section className="oh-support-section" aria-label="Everyday tools">
++      <div className="oh-features-heading"><div><span>YOUR OPERATIONS</span><h2>Everyday tools</h2></div><small>{label}</small></div>
++      <nav className="oh-support-grid oh-square-grid" aria-label="Everyday tools">{tools.map(tile=><WorkspaceTile key={tile.kind} tile={tile} onOpen={()=>activate(tile)}/>)}</nav>
+     </section>
+-    <nav className="oh-tools" aria-label="Everyday tools">{tools.map(tool => <button key={tool.title} aria-label={tool.title} onClick={tool.action}><span className="oh-tool-icon"><tool.icon size={19}/></span><span><strong>{tool.title}</strong><small>{tool.description}</small></span><ArrowUpRight size={16}/></button>)}</nav>
+     <footer className="oh-footer"><span>FETS. A little more connected.</span></footer>
+   </div>;
+ }
+--- a/fets-point/src/redesign/operations-home.css
++++ b/fets-point/src/redesign/operations-home.css
+@@ -29,3 +29,48 @@
+ @media(max-width:540px){.oh-primary-actions{grid-template-columns:1fr!important}}
+ .oh-features{margin-top:30px}.oh-features-heading{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:0 3px 15px}.oh-features-heading span,.oh-system-copy small{font-size:10px;font-weight:700;letter-spacing:.13em;color:#778879}.operations-home .oh-features-heading h2{font-size:19px;font-weight:550;letter-spacing:-.5px;margin-top:6px}.oh-features-heading>small{font-size:11px;color:#718276}.oh-system-feature{position:relative;width:100%;min-height:142px;display:flex;align-items:center;gap:22px;text-align:left;padding:22px 26px;border:1px solid #d9e5d7;border-radius:15px;color:#203c32;background:linear-gradient(115deg,#eef5e9,#f8f8eb);overflow:hidden}.oh-system-feature:after{content:'';position:absolute;right:90px;width:180px;height:180px;border:1px solid #9ebd9a33;border-radius:50%;box-shadow:0 0 0 25px #aec7aa14,0 0 0 50px #aec7aa0d}.oh-system-feature:hover{border-color:#9fbc99;background:#eaf2e5}.oh-system-icon{display:grid;place-items:center;flex-shrink:0;width:70px;height:70px;background:#d9e9d5;color:#2b5945;border-radius:18px}.oh-system-copy{display:grid;gap:7px;z-index:1}.oh-system-copy strong{font-size:20px;font-weight:600}.oh-system-copy>span{font-size:12px;color:#5e7568;line-height:1.5}.oh-system-arrow{display:grid;place-items:center;margin-left:auto;border:1px solid #bfd0ba;border-radius:50%;width:36px;height:36px;z-index:1}@media(max-width:540px){.oh-features{margin-top:25px}.oh-system-feature{padding:18px 16px;gap:14px;min-height:112px}.oh-system-icon{width:54px;height:54px;border-radius:14px}.oh-system-copy strong{font-size:17px}.oh-system-feature:after{right:35px}.oh-system-arrow{width:32px;height:32px}}
+ .operations-home .oh-welcome h1{-webkit-text-fill-color:currentColor;background:none}
++
++/* Square workspace: the same card language across all ten destinations. */
++.oh-tiles-home{--oh-tile-gap:14px;--oh-tile-pad:clamp(16px,2.4vw,34px);padding-top:20px}
++.oh-tiles-home .oh-workspace{padding:26px var(--oh-tile-pad) 28px}
++.oh-tiles-home .oh-welcome{margin-bottom:26px}
++.oh-tiles-home .oh-square-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:var(--oh-tile-gap)!important;align-items:stretch}
++.oh-tiles-home .oh-support-section{padding:0 var(--oh-tile-pad);margin-top:27px}
++.oh-tiles-home .oh-support-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;width:calc(66.6667% - 4.67px);margin:0 auto}
++.oh-tiles-home .oh-square-tile{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:7px;aspect-ratio:1/1;min-height:0;padding:clamp(12px,1.1vw,18px);border-radius:15px;overflow:hidden;box-shadow:inset 1px 1px 0 #ffffff8a,0 3px 0 #142a2318,0 7px 17px #1a312514}
++.oh-tiles-home .oh-square-tile:hover{transform:translateY(-3px);box-shadow:inset 1px 1px 0 #ffffffa0,0 5px 0 #142a2325,0 13px 21px #15271d27}
++.oh-tiles-home .oh-square-tile .oh-art{flex:0 0 auto;width:102px;height:96px;margin:0 0 0 2px;transform:scale(.84);transform-origin:top left}
++.oh-tiles-home .oh-square-tile .oh-action-copy{width:100%;min-width:0}
++.oh-tiles-home .oh-square-tile .oh-action-copy>strong{font-size:clamp(16px,1.5vw,22px);line-height:1.17;font-weight:650;color:inherit;letter-spacing:-.45px;overflow-wrap:normal}
++.oh-tiles-home .oh-square-tile .oh-action-copy>span.oh-action-description{font-size:clamp(11px,.91vw,12px);line-height:1.35;color:inherit;max-width:none;opacity:.83;margin-top:6px}
++.oh-tiles-home .oh-square-tile .oh-action-copy .oh-news-badge{display:inline-block;position:relative;font-size:10px;font-weight:700;line-height:1.2;padding:2px 5px;background:#35553e;color:white;border-radius:4px;margin:3px 0 0;opacity:1}
++.oh-tiles-home .oh-square-tile .oh-action-arrow{right:12px;top:12px;width:25px;height:25px;opacity:.75}
++.oh-tiles-home .oh-square-tile .oh-action-arrow svg{width:15px;height:15px}
++.oh-tiles-home .oh-action-calendar{background:#dfe8f2;color:#294963;--oh-object:#a9c4dd;--oh-face:#f3f8fd;--oh-obj-ink:#3d6486;--oh-line-2:#94aec8}
++.oh-tiles-home .oh-action-roster{background:#f2dedb;color:#613a43;--oh-object:#d5b0b0;--oh-face:#fff5f2;--oh-obj-ink:#925769;--oh-line-2:#ca9eaa}
++.oh-tiles-home .oh-action-systems{background:#dcebe3;color:#294d3d;--oh-object:#a7c8b7;--oh-face:#f3faf4;--oh-obj-ink:#426c56;--oh-line-2:#99bbaa}
++.oh-tiles-home .oh-action-vault{background:#f5e5ca;color:#62451e;--oh-object:#d9bd85;--oh-face:#fff8e7;--oh-obj-ink:#93703a;--oh-line-2:#d2b980}
++.oh-tiles-home .oh-action-help{background:#e2e4f4;color:#494466;--oh-object:#b8bddf;--oh-face:#f7f7ff;--oh-obj-ink:#66699d;--oh-line-2:#b5b4d9}
++.oh-tiles-home .oh-action-desk{background:#f1dfd1;color:#654738;--oh-object:#d7b6a1;--oh-face:#fff5ee;--oh-obj-ink:#91624b;--oh-line-2:#d5b4a1}
++.oh-tiles-home .oh-support-grid .oh-square-tile{border:1px solid #cec9b8a0;background-image:linear-gradient(145deg,#ffffff24,transparent 60%)}
++.oh-object-art .oh-object-shadow{position:absolute;left:15px;top:68px;width:82px;height:19px;border-radius:50%;background:#2b272315;filter:blur(4px);transform:rotate(-5deg)}
++.oh-object-art .oh-object-back{position:absolute;left:14px;top:13px;width:68px;height:72px;border-radius:13px;background:var(--oh-object);transform:rotate(-13deg);box-shadow:inset 1px 2px 0 #ffffff5f,0 4px 7px #2f3a3420}
++.oh-object-art .oh-object-face{position:absolute;left:25px;top:8px;width:68px;height:75px;border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--oh-obj-ink);background:linear-gradient(145deg,#ffffff,var(--oh-face));border:1px solid #ffffffb5;transform:rotate(8deg);box-shadow:inset 1px 1px 0 white,0 4px 8px #262c2930}
++.oh-object-line{display:block;height:3px;width:32px;background:var(--oh-line-2);border-radius:99px;opacity:.66}
++.oh-object-line.short{width:21px}
++.oh-object-stud{position:absolute;top:12px;right:4px;width:17px;height:17px;border:2px solid #fff;border-radius:50%;background:var(--oh-obj-ink);display:grid;place-items:center;box-shadow:0 2px 5px #24332c24}
++.oh-object-stud span{width:5px;height:5px;background:#fff;border-radius:50%}
++.oh-tiles-home .oh-art-systems .oh-object-face{border-radius:8px;height:65px;top:16px;width:78px;left:17px}
++.oh-tiles-home .oh-art-calendar .oh-object-face{border-radius:7px;border-top:9px solid var(--oh-object);padding-top:1px}
++.oh-tiles-home .oh-art-vault .oh-object-face,.oh-tiles-home .oh-art-help .oh-object-face{border-radius:50%;width:70px;height:70px}
++.oh-tiles-home .oh-art-vault .oh-object-line,.oh-tiles-home .oh-art-help .oh-object-line{display:none}
++.oh-tiles-home .oh-art-desk .oh-object-face{border-radius:8px 14px 14px 8px}
++.oh-tiles-home .oh-footer{margin-top:25px;text-align:center}
++@media(max-width:1120px){.oh-tiles-home .oh-square-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.oh-tiles-home .oh-support-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:calc(66.6667% - 4.67px)}.oh-tiles-home .oh-square-tile{padding:18px;max-height:290px}.oh-tiles-home .oh-square-tile .oh-art{transform:scale(1.05)}.oh-tiles-home .oh-square-tile .oh-action-copy>strong{font-size:clamp(19px,2.1vw,24px)}}
++@media(max-width:680px){.oh-tiles-home{--oh-tile-gap:10px;--oh-tile-pad:14px;padding:12px}.oh-tiles-home .oh-workspace{padding:20px var(--oh-tile-pad) 16px}.oh-tiles-home .oh-support-section{padding:0 var(--oh-tile-pad);margin-top:25px}.oh-tiles-home .oh-square-grid,.oh-tiles-home .oh-support-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%}.oh-tiles-home .oh-square-tile{padding:12px;min-height:144px;max-height:none;border-radius:12px;gap:2px}.oh-tiles-home .oh-square-tile .oh-art{height:69px;transform:scale(.67);margin:0}.oh-tiles-home .oh-square-tile .oh-action-copy>strong{font-size:17px;line-height:1.15}.oh-tiles-home .oh-square-tile .oh-action-copy>span.oh-action-description{font-size:11px;margin-top:4px;line-height:1.25}.oh-tiles-home .oh-square-tile .oh-action-arrow{top:9px;right:9px;width:20px;height:20px}.oh-tiles-home .oh-square-tile .oh-action-arrow svg{width:13px;height:13px}.oh-tiles-home .oh-features-heading h2{font-size:19px}.oh-tiles-home .oh-features-heading>small{font-size:10px}.oh-tiles-home .oh-news-badge{font-size:9px}}
++@media(max-width:360px){.oh-tiles-home .oh-square-tile{padding:10px;min-height:146px}.oh-tiles-home .oh-square-tile .oh-action-copy>strong{font-size:16px}.oh-tiles-home .oh-square-tile .oh-art{height:64px;transform:scale(.59)}}
++@media(prefers-reduced-motion:reduce){.oh-tiles-home .oh-square-tile:hover{transform:none}}
++
++/* Prevent an aspect-ratio minimum from expanding a tile beyond its grid track on narrow phones. */
++.oh-tiles-home .oh-square-tile{width:100%;min-width:0;max-height:none}
++@media(max-width:360px){.oh-tiles-home .oh-square-tile{min-height:140px;padding:9px}.oh-tiles-home .oh-square-tile .oh-art{height:54px;transform:scale(.54)}.oh-tiles-home .oh-square-tile .oh-action-copy>strong{font-size:15px}.oh-tiles-home .oh-square-tile .oh-action-copy>span.oh-action-description{font-size:10.5px}}
+--- a/fets-point/src/redesign/RedesignShell.tsx
++++ b/fets-point/src/redesign/RedesignShell.tsx
+@@ -10049,17 +10049,10 @@
+   "system-manager": "#A855F7", "user-management": "#3B82F6", "branch-delegation": "#10B981",
+ };
+ 
+-/* primary nav */
+-const NAV = [
+-  { id: "live", label: "Live", icon: "pulse" },
+-  { id: "calendar", label: "Calendar", icon: "calendar" },
+-  { id: "roster", label: "Roster", icon: "users" },
+-  { id: "fets-chat", label: "Lab", icon: "message" },
+-  { id: "actionables", label: "Actionables", icon: "clipboard" },
+-];
+-
++/* The brand returns to Home; every work area is reachable through the Home tiles or Workspace. */
+ /* secondary tools (Lost & Found now lives on the LIVE page under Help & support) */
+ const TOOLS = [
++  { id: "actionables", icon: "clipboard", label: "Actionables", sub: "Client actions and follow-through" },
+   { id: "attn-admin", icon: "clock", label: "Daily Attendance", sub: "All staff check-in / out · admin" },
+   { id: "business", icon: "star", label: "Google Business", sub: "Reviews, ratings & reach", page: true },
+   { id: "candidate-tracker", icon: "users", label: "Candidate Tracker", sub: "Registrations & sessions", legacy: true },
+@@ -10096,15 +10089,11 @@
+ export function TopNav({ active, onNavigate, branch, setBranch, t, setTweak, onTools, onBurger, onLogout }) {
+   return <header className="premium-nav">
+     <button className="nav-brand" onClick={() => onNavigate({ id: "live" })} aria-label="FETS LIVE home"><span className="nav-brand-symbol">f.</span><span className="nav-brand-type">fets<span>.</span>live</span></button>
+-    <nav className="topnav-links" aria-label="Primary navigation">{NAV.map(n => {
+-      const isActive = n.id === "fets-chat" ? ["fets-chat", "chat", "lost-and-found"].includes(active) : n.id === "actionables" ? ["actionables", "news"].includes(active) : active === n.id;
+-      return <button key={n.id} className={`topnav-item ${isActive ? "active" : ""}`} aria-current={isActive ? "page" : undefined} onClick={() => onNavigate(n)}><span className="topnav-item-icon"><Icon name={n.icon} size={16} /></span><span>{n.label}</span></button>;
+-    })}</nav>
+     <div className="nav-controls">
+       {!["news", "actionables"].includes(active) && <select className="nav-centre-select" aria-label="Active centre" value={branch} onChange={e => setBranch(e.target.value)}><option value="calicut">Calicut</option><option value="cochin">Cochin</option><option value="global">All centres</option></select>}
+-      <button className="nav-control" onClick={onTools} title="All tools" aria-label="All tools"><Icon name="grid" size={16} /></button>
++      <button className="nav-control" onClick={onTools} title="Workspace" aria-label="Workspace"><Icon name="grid" size={16} /></button>
+       <button className="nav-control" onClick={onLogout} title="Log out" aria-label="Log out"><Icon name="power" size={16} /></button>
+-      <button className="nav-control topnav-burger" onClick={onBurger} title="Menu" aria-label="Open navigation menu"><Icon name="menu" size={19} /></button>
++      
+     </div>
+   </header>;
+ }
+@@ -10553,8 +10542,8 @@
+ 
+ function ToolsSheet({ open, onClose, onPick }) {
+   const performanceAccess=useStaffPerformanceAccess(open);
+-  // Live, Calendar, Roster, My Desk and Actionables are on the main menu, so the
+-  // workspace holds only tools. Who sees which tool: workspace-features.ts,
++  // Home tiles are the main work areas; the Workspace includes Actionables and
++  // permission-aware auxiliary tools. Who sees which tool: workspace-features.ts,
+   // with any per-person choice from User Management.
+   const F = window.FETS || {};
+   const me = (F._staffProfiles || []).find(p => (F._meId && p.id === F._meId) || (F._meUserId && p.user_id === F._meUserId));
+--- a/fets-point/src/redesign/workspace-features.ts
++++ b/fets-point/src/redesign/workspace-features.ts
+@@ -1,7 +1,7 @@
+ /**
+  * What each person sees in the Workspace menu (the four-square icon, top
+- * right). Live, Calendar, Roster, My Desk and Actionables are on the main menu,
+- * so they are never repeated here.
++ * right). Calendar, Roster, Lab, My Desk and other front-page tools are not
++ * duplicated. Actionables is available here instead of the primary header.
+  *
+  * Each feature has a default by role. The super admin can switch any feature
+  * on or off for any person in User Management; that choice is kept in the
+@@ -11,6 +11,7 @@
+ export type WorkspaceFeature = { id: string; label: string; sub: string; staff: boolean; admin: boolean };
+ 
+ const ALL_WORKSPACE_FEATURES: WorkspaceFeature[] = [
++  { id: "actionables", label: "Actionables", sub: "Client actions & follow-through", staff: true, admin: true },
+   { id: 'fets-chat', label: 'Team space', sub: 'Conversations, decisions and follow-through', staff: true, admin: true },
+   { id: 'candidate-tracker', label: 'Candidate Tracker', sub: 'Registrations & sessions', staff: true, admin: true },
+   { id: 'case', label: 'Raise a case', sub: 'Record an incident or ask for support', staff: false, admin: false },
+--- a/fets-point/src/redesign/home-navigation.ts
++++ b/fets-point/src/redesign/home-navigation.ts
+@@ -62,11 +62,11 @@
+ 
+ /** Keep shell destinations consistent when App switches routes or reloads. */
+ export function usesRedesignShell(tab: string, mobile: boolean): boolean {
+-  if (mobile) return ['command-center','fets-calendar','fets-roster','fets-chat','actionables','systems-overview'].includes(tab);
++  if (mobile) return ['command-center','fets-calendar','fets-roster','fets-chat','actionables','systems-overview','incident-log'].includes(tab);
+   return ['command-center','fets-calendar','fets-roster','access-hub','dashboard','candidate-tracker','fets-intelligence','incident-log','system-manager','systems-overview','user-management','centre-management','branch-delegation','gbp','attn-admin','business','staff-requests','staff-ot','actionables','fets-chat','chat','lost-and-found','staff-performance'].includes(tab);
+ }
+ export function mobileRedesignPage(tab: string, pathname: string, search: string): string {
+-  const pages: Record<string,string> = {'command-center':'live','fets-calendar':'calendar','fets-roster':'roster','actionables':'actionables','systems-overview':'systems-overview'};
++  const pages: Record<string,string> = {'command-center':'live','fets-calendar':'calendar','fets-roster':'roster','actionables':'actionables','systems-overview':'systems-overview','incident-log':'case'};
+   if (pages[tab]) return pages[tab];
+   const view = labViewFromLocation(pathname,search);
+   return view === 'applications' ? 'lab-applications' : view === 'desk' ? 'lab-desk' : view === 'messages' ? 'lab-messages' : 'fets-chat';
+--- a/fets-point/src/case-desk/case-desk.css
++++ b/fets-point/src/case-desk/case-desk.css
+@@ -850,3 +850,14 @@
+     font-size: 11px;
+   }
+ }
++
++/* The host app's light-theme typography assigns dark text directly to p/h3.
++   Explicitly protect the dark Case Desk, including the portaled intake form. */
++.fets-redesign-root .cd-root,.cd-root,.cd-composer{color:#fff8f4}
++.fets-redesign-root .cd-root h1,.fets-redesign-root .cd-root h2,.fets-redesign-root .cd-root h3,.fets-redesign-root .cd-root h4,.cd-scrim .cd-composer h2{color:#fff8f4!important;-webkit-text-fill-color:currentColor!important;background:none!important}
++.fets-redesign-root .cd-root .cd-report p,.fets-redesign-root .cd-root .cd-comment p,.fets-redesign-root .cd-root .cd-detail-empty p,.fets-redesign-root .cd-root .cd-fact b,.fets-redesign-root .cd-root .cd-comment b,.fets-redesign-root .cd-root .cd-case strong,.fets-redesign-root .cd-root .cd-template b,.fets-redesign-root .cd-root .cd-stat strong,.cd-root .cd-report p,.cd-root .cd-comment p,.cd-root .cd-fact b,.cd-root .cd-comment b{color:#fff8f4!important;-webkit-text-fill-color:currentColor!important}
++.fets-redesign-root .cd-root p:not(.cd-error):not(.cd-readonly),.cd-scrim .cd-composer p:not(.cd-error){color:#e0dbe2}
++.fets-redesign-root .cd-root .cd-report p,.fets-redesign-root .cd-root .cd-comment p{color:#fff8f4!important}
++.cd-root input,.cd-root textarea,.cd-root select,.cd-scrim input,.cd-scrim select,.cd-scrim textarea,.cd-scrim .cd-form-body label,.cd-scrim .cd-label{color:#fff8f4!important;-webkit-text-fill-color:#fff8f4!important}
++.cd-root input::placeholder,.cd-root textarea::placeholder,.cd-scrim input::placeholder,.cd-scrim textarea::placeholder{color:#c9c1ca!important;-webkit-text-fill-color:#c9c1ca!important;opacity:1}
++.cd-root select option,.cd-scrim select option{background:#29272d;color:#fff8f4}
+--- a/fets-point/src/redesign/OperationsHome.test.tsx
++++ b/fets-point/src/redesign/OperationsHome.test.tsx
+@@ -4,13 +4,16 @@
+ import OperationsHome from './OperationsHome';
+ vi.mock('../newspaper/badge', () => ({ usePaperBadge: () => 2 }));
+ afterEach(cleanup);
+-it('replaces the schedule and roster panels with a system manager feature', () => {
+-  const navigate = vi.fn();
+-  render(<OperationsHome branch="calicut" navigate={navigate} openDrawer={vi.fn()} />);
+-  expect(screen.queryByText('The day ahead')).not.toBeInTheDocument();
+-  expect(screen.queryByText('Today’s roster')).not.toBeInTheDocument();
+-  fireEvent.click(screen.getByRole('button', { name: /System Manager/i }));
+-  expect(navigate).toHaveBeenCalledWith('systems-overview');
+-  fireEvent.click(screen.getByRole('button', { name: 'FETS NEWS' }));
+-  expect(navigate).toHaveBeenCalledWith('fets-news');
++it('shows ten consistent square work and support tiles, without a duplicate Actionables tile', () => {
++ const navigate=vi.fn(), openDrawer=vi.fn();
++ const view=render(<OperationsHome branch="calicut" navigate={navigate} openDrawer={openDrawer}/>);
++ expect(view.container.querySelectorAll('.oh-square-tile')).toHaveLength(10);
++ expect(screen.queryByRole('button',{name:'Actionables'})).not.toBeInTheDocument();
++ expect(screen.getByRole('button',{name:'FETS Live'})).toBeInTheDocument();
++ for(const [label,page] of [['FETS NEWS','fets-news'],['Calendar','calendar'],['Roster','roster'],['The Lab','fets-chat'],['Raise a case','case'],['System Manager','systems-overview'],['My Desk','desk']]){
++  fireEvent.click(screen.getByRole('button',{name:label}));expect(navigate).toHaveBeenLastCalledWith(page);
++ }
++ fireEvent.click(screen.getByRole('button',{name:'Quick access'}));expect(openDrawer).toHaveBeenLastCalledWith('vault');
++ fireEvent.click(screen.getByRole('button',{name:'Help desk'}));expect(openDrawer).toHaveBeenLastCalledWith('help');
++ expect(screen.getByText('2 unread')).toBeInTheDocument();
+ });
+--- a/fets-point/src/redesign/RedesignShell.navigation.test.tsx
++++ b/fets-point/src/redesign/RedesignShell.navigation.test.tsx
+@@ -14,24 +14,14 @@
+     fireEvent.click(screen.getByRole('button',{name:'Open full F-Vault'}));
+     expect(open).toHaveBeenCalledOnce();
+   });
+-  it('presents Lab as a prominent primary destination and retires the separate My Desk entry', () => {
+-    const onNavigate = vi.fn();
+-    render(<TopNav
+-      active="fets-chat"
+-      onNavigate={onNavigate}
+-      branch="calicut"
+-      setBranch={vi.fn()}
+-      t={{}}
+-      setTweak={vi.fn()}
+-      onTools={vi.fn()}
+-      onBurger={vi.fn()}
+-      onLogout={vi.fn()}
+-      pendingHandoverBadge={0}
+-    />);
+-    expect(screen.getByRole('button', { name: 'Lab' })).toHaveAttribute('aria-current', 'page');
+-    expect(screen.queryByRole('button', { name: 'My Desk' })).not.toBeInTheDocument();
+-    expect(screen.getAllByRole('button').filter(button => button.classList.contains('topnav-item'))).toHaveLength(5);
+-    fireEvent.click(screen.getByRole('button', { name: 'Lab' }));
+-    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: 'fets-chat' }));
++  it('keeps only the brand home link and Workspace/centre/logout controls in the header',()=>{
++    const onNavigate=vi.fn(), onTools=vi.fn(), onLogout=vi.fn();
++    const view=render(<TopNav active="fets-chat" onNavigate={onNavigate} branch="calicut" setBranch={vi.fn()} t={{}} setTweak={vi.fn()} onTools={onTools} onBurger={vi.fn()} onLogout={onLogout}/>);
++    for(const label of ['Lab','Actionables','Calendar','Roster','Live','My Desk']) expect(screen.queryByRole('button',{name:label,exact:true})).not.toBeInTheDocument();
++    expect(view.container.querySelectorAll('.topnav-item')).toHaveLength(0);
++    fireEvent.click(screen.getByRole('button',{name:'Workspace'}));expect(onTools).toHaveBeenCalledOnce();
++    fireEvent.click(screen.getByRole('button',{name:'FETS LIVE home'}));expect(onNavigate).toHaveBeenCalledWith({id:'live'});
++    expect(screen.getByRole('combobox',{name:'Active centre'})).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button',{name:'Log out'}));expect(onLogout).toHaveBeenCalledOnce();
+   });
+ });
+--- a/fets-point/src/redesign/workspace-features.test.ts
++++ b/fets-point/src/redesign/workspace-features.test.ts
+@@ -4,8 +4,9 @@
+ const ids = (list: { id: string }[]) => list.map(f => f.id);
+ 
+ describe('workspace menu', () => {
+-  it('never repeats the main menu pages', () => {
+-    for (const admin of [true, false]) expect(ids(workspaceFor(admin))).not.toEqual(expect.arrayContaining(['live', 'calendar', 'roster', 'desk', 'actionables']));
++  it('moves Actionables to Workspace for both roles, without duplicating home tiles',()=>{
++    for(const admin of [true,false]){const list=ids(workspaceFor(admin));expect(list).toContain('actionables');for(const page of ['live','calendar','roster','desk','fets-chat','case','system-manager'])expect(list).not.toContain(page);}
++    expect(ids(workspaceFor(false,{ws_actionables:false}))).not.toContain('actionables');
+   });
+   it('super admins and Niyas: admin tools, without Raise a case or Dashboard', () => {
+     expect(usesAdminWorkspace(false, 'Niyas@fets.in ')).toBe(true);
+@@ -16,7 +17,7 @@
+     expect(list).not.toContain('dashboard');
+   });
+   it('other staff keep the Candidate Tracker without a duplicate Team space', () => {
+-    expect(ids(workspaceFor(usesAdminWorkspace(false, 'staff@fets.in')))).toEqual(['candidate-tracker']);
++    expect(ids(workspaceFor(usesAdminWorkspace(false, 'staff@fets.in')))).toEqual(['actionables','candidate-tracker']);
+   });
+   it('a choice in User Management wins over the default', () => {
+     const list = ids(workspaceFor(false, { ws_case: true, ws_fets_chat: false, 'ws_candidate-tracker': false }));
+--- a/fets-point/src/redesign/home-navigation.test.ts
++++ b/fets-point/src/redesign/home-navigation.test.ts
+@@ -64,3 +64,5 @@
+   expect(initialAppTab(`/${route}`, '')).toBe(route);
+   expect(redesignPage(initialAppTab(`/${route}`, ''))).toBe(route);
+ });
++
++ it('uses the new Case Desk shell on mobile as well as desktop',()=>{const tab=initialAppTab('/incident-log','');expect(usesRedesignShell(tab,true)).toBe(true);expect(mobileRedesignPage(tab,'/incident-log','')).toBe('case');expect(redesignPage(tab)).toBe('case');});
