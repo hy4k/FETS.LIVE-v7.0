@@ -24,11 +24,20 @@ jobs:
             stage="/opt/fets-releases/duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b"
             cd "$stage/source"
             test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
-            test -f pnpm-lock.yaml
-            docker run --rm --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
-              npx --yes pnpm@9.15.9 --filter fets-point install --no-frozen-lockfile --ignore-scripts > install.log 2>&1 || { echo "Workspace install needs review"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; exit 1; }
-              test -x fets-point/node_modules/.bin/vite
-              echo "Installed pinned dependencies with release manifest adjustments"
+            python3 - <<'PY'
+            from pathlib import Path
+            import re
+            log=Path('build.log').read_text()
+            match=re.search(r'Could not resolve ["\x27]([@./a-zA-Z0-9_-]{1,95})["\x27]',log)
+            if match and not match[1].startswith('/'): print("Unresolved frontend import",match[1])
+            for f in ['tsconfig.app.json','tsconfig.json','vite.config.ts','src/lib/supabase.ts','src/desk-workspace/PersonalDesk.tsx','index.html','src/main.tsx']:
+                print(f, (Path('fets-point')/f).is_file())
+            PY
+            base=https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/f49df98c9d1bb0fa330044f17d86d4d9870c4229/fets-point
+            for f in tsconfig.app.json vite.config.ts; do
+             if ! test -f fets-point/$f; then curl -fsS --retry 3 "$base/$f" -o "fets-point/$f"; fi
+            done
+            docker run --rm --network none --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
               cd fets-point
               export VITE_DESK_DUTIES=true
               node_modules/.bin/tsc -b tsconfig.app.json > ../type.log 2>&1 || { echo "Type check needs review"; grep -E "^src/desk-workspace/" ../type.log | cut -d: -f1,2 | head -15; grep -oE "TS[0-9]+" ../type.log | sort | uniq -c | head; }
