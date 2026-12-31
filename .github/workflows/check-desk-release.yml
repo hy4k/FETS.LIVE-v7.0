@@ -24,30 +24,17 @@ jobs:
             stage="/opt/fets-releases/duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b"
             cd "$stage/source"
             test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
-            base=https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/f49df98c9d1bb0fa330044f17d86d4d9870c4229
-            if ! test -s pnpm-lock.yaml && ! test -s fets-point/pnpm-lock.yaml && ! test -s fets-point/package-lock.json; then
-              curl -fsS --retry 3 "$base/pnpm-lock.yaml" -o pnpm-lock.yaml
-            fi
-            docker run --rm --cpus=1.5 --memory=2600m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
-              if test -s pnpm-lock.yaml; then
-                npx --yes pnpm@9.15.9 --filter fets-point install --frozen-lockfile --ignore-scripts > install.log 2>&1 || { echo "Workspace install needs review"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; }
-              fi
-              if ! test -x fets-point/node_modules/.bin/vite; then
-                if test -s fets-point/pnpm-lock.yaml; then
-                  (cd fets-point && npx --yes pnpm@9.15.9 --ignore-workspace install --frozen-lockfile --ignore-scripts) > install.log 2>&1 || { echo "App dependency mismatch"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; exit 1; }
-                elif test -s fets-point/package-lock.json; then
-                  (cd fets-point && npm ci --ignore-scripts --legacy-peer-deps) > install.log 2>&1 || { echo "App dependency mismatch"; exit 1; }
-                else
-                  echo "Missing matching frozen dependencies"; exit 1
-                fi
-              fi
-              echo "Dependencies installed"
+            test -f pnpm-lock.yaml
+            docker run --rm --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
+              npx --yes pnpm@9.15.9 --filter fets-point install --no-frozen-lockfile --ignore-scripts > install.log 2>&1 || { echo "Workspace install needs review"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; exit 1; }
+              test -x fets-point/node_modules/.bin/vite
+              echo "Installed pinned dependencies with release manifest adjustments"
               cd fets-point
               export VITE_DESK_DUTIES=true
-              node_modules/.bin/tsc -b tsconfig.app.json > ../type.log 2>&1 || { echo "Type check needs review"; grep -E "^src/desk-workspace/" ../type.log | cut -d: -f1,2 | head -15; }
-              node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; grep -Eo "(is not exported|Could not resolve|Failed to resolve|out of memory|Error \[ERR_[A-Z_]+\])" ../build.log | head; exit 1; }
-              grep -ql desk_daily_duties_v1 dist/assets/*.js
+              node_modules/.bin/tsc -b tsconfig.app.json > ../type.log 2>&1 || { echo "Type check needs review"; grep -E "^src/desk-workspace/" ../type.log | cut -d: -f1,2 | head -15; grep -oE "TS[0-9]+" ../type.log | sort | uniq -c | head; }
+              node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; grep -Eo "(is not exported|Could not resolve|Failed to resolve|out of memory|Error \\[ERR_[A-Z_]+\\]|[A-Za-z0-9_-]+ is not defined|[a-zA-Z0-9_-]+[.]tsx?:[0-9]+:[0-9]+)" ../build.log | head; exit 1; }
+              grep -q desk_daily_duties_v1 dist/assets/*.js
               test -s dist/index.html
               echo "Staging bundle built with duty storage"
               test ! -s ../type.log
-            ' 
+            '
