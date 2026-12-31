@@ -1,0 +1,112 @@
+.nav-controls .case-bell {
+  position: relative;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.case-bell b {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  background: #af312b;
+  color: #fff !important;
+  -webkit-text-fill-color: white;
+  font: 700 11px/18px system-ui;
+  text-align: center;
+  min-width: 18px;
+  padding: 0 3px;
+  border-radius: 99px;
+  box-shadow: 0 0 0 2px white;
+}
+dialog.case-inbox {
+  padding: 0;
+  margin: auto;
+  width: min(420px, 92vw);
+  max-height: 78dvh;
+  border: 0;
+  border-radius: 21px;
+  color: #173a31;
+  background: #fff;
+  box-shadow: 0 25px 90px #072b2340;
+  font: 14px/1.45 system-ui;
+  overscroll-behavior: contain;
+}
+dialog.case-inbox::backdrop {
+  background: #10291f70;
+  backdrop-filter: blur(4px);
+}
+.case-inbox header,
+.case-inbox section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+}
+.case-inbox header {
+  font-size: 19px;
+  position: sticky;
+  top: 0;
+  background: white;
+}
+.case-inbox section {
+  padding-top: 0;
+  color: #47665c;
+}
+.case-inbox p {
+  padding: 20px;
+}
+.case-inbox button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  color: #106049;
+  font: inherit;
+  padding: 6px;
+}
+.case-inbox button.case-notice {
+  display: grid;
+  grid-template-columns: 22px 1fr 9px;
+  align-items: start;
+  text-align: left;
+  padding: 16px 18px;
+  gap: 12px;
+  width: 100%;
+  border-top: 1px solid #e3ece6;
+}
+.case-notice > span {
+  display: grid;
+  gap: 4px;
+  color: #1b3931;
+  overflow-wrap: anywhere;
+}
+.case-notice small {
+  color: #536e64;
+}
+.case-notice i {
+  width: 8px;
+  height: 8px;
+  background: #008555;
+  border-radius: 50%;
+  margin-top: 6px;
+}
+.case-inbox button[data-unread="true"] {
+  background: #eef9f2;
+}
+.case-inbox button:hover {
+  background: #e0f1e8;
+}
+@media (max-width: 560px) {
+  .premium-nav .nav-controls {
+    gap: 4px;
+  }
+  .premium-nav .nav-controls .nav-control {
+    min-width: 30px;
+    width: 32px;
+    padding: 4px;
+  }
+  .premium-nav .nav-centre-select {
+    max-width: 84px;
+  }
+}
