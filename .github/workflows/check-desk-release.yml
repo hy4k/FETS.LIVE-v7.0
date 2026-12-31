@@ -26,17 +26,24 @@ jobs:
             test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
             python3 - <<'PY'
             from pathlib import Path
-            import re
-            log=Path('build.log').read_text()
-            match=re.search(r'Could not resolve ["\x27]([@./a-zA-Z0-9_-]{1,95})["\x27]',log)
-            if match and not match[1].startswith('/'): print("Unresolved frontend import",match[1])
-            for f in ['tsconfig.app.json','tsconfig.json','vite.config.ts','src/lib/supabase.ts','src/desk-workspace/PersonalDesk.tsx','index.html','src/main.tsx']:
-                print(f, (Path('fets-point')/f).is_file())
+            import subprocess,urllib.request,re,hashlib,sys
+            dest=Path('fets-point/src/fets-ai/workflows.ts')
+            url='https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/f49df98c9d1bb0fa330044f17d86d4d9870c4229/docs/releases/2026-12-25-'
+            if not dest.exists():
+                for name in ['fets-ai-work-assistant','glass-support-workspaces']:
+                    data=urllib.request.urlopen(url+name+'.patch',timeout=30).read().decode()
+                    i=data.index('+++ b/'+str(dest)+'\n')
+                    patch=data[data.rindex('\n--- ',0,i)+1:data.index('\n--- ',i)+1]
+                    subprocess.run(['git','apply','-'],input=patch.encode(),check=True)
+            assert hashlib.sha256(dest.read_bytes()).hexdigest()=='8d72ef5cff48cebff331a754bf208b94a6e58f76de2d7f5272be620632ff27a7'
+            print('Recovered missing module from December release patches')
+            tag=Path('../previous-release').read_text().strip()
+            assert re.fullmatch('[a-zA-Z0-9_-]+',tag)
+            assets=Path('/opt/fets-releases')/tag/'dist/assets'
+            old=b''.join(p.read_bytes() for p in assets.glob('*.js'))
+            prompts=re.findall(r"prompt:\s*'([^']+)'",dest.read_text())
+            print('AI prompts match running release' if prompts and all(s.encode() in old for s in prompts) else 'Check AI prompt compatibility')
             PY
-            base=https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/f49df98c9d1bb0fa330044f17d86d4d9870c4229/fets-point
-            for f in tsconfig.app.json vite.config.ts; do
-             if ! test -f fets-point/$f; then curl -fsS --retry 3 "$base/$f" -o "fets-point/$f"; fi
-            done
             docker run --rm --network none --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
               cd fets-point
               export VITE_DESK_DUTIES=true
@@ -46,4 +53,40 @@ jobs:
               test -s dist/index.html
               echo "Staging bundle built with duty storage"
               test ! -s ../type.log
+            '
+            set -eu
+            umask 077
+            stage="/opt/fets-releases/duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b"
+            cd "$stage/source"
+            test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
+            test -s fets-point/dist/index.html || { echo 'No usable build'; exit 1; }
+            python3 - <<'PY'
+            import os,re,sys,subprocess
+            from pathlib import Path
+            base=Path.cwd().parent
+            current=Path('/opt/fets-releases')
+            tag=(base/'previous-release').read_text().strip()
+            assert tag==(current/'current').read_text().strip()
+            assert re.fullmatch('[a-zA-Z0-9_-]+',tag)
+            assert (base/'previous-image').read_bytes()==subprocess.check_output(['docker','inspect','fets-live-app-1','--format','{{.Image}}'])
+            old=current/tag/'dist'
+            new=Path('fets-point/dist')
+            assert (old/'index.html').read_bytes()==subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'])
+            print('Original image and release still live')
+            before=b''.join(p.read_bytes() for p in (old/'assets').glob('*.js'))
+            after=b''.join(p.read_bytes() for p in (new/'assets').glob('*.js'))
+            assert b'desk_daily_duties_v1' in after
+            for marker in [b'Saved messages',b'My time',b'My action list',b'Applications',b'Daily duties',b'Team breaks']: assert marker in after
+            print('Desk sections present')
+            def hosts(src): return set(re.findall(rb'https://[a-z0-9]{20}\.supabase\.co',src))
+            if not hosts(before) or hosts(before)!=hosts(after): sys.exit('Backend project check requires review')
+            print('Backend project matches')
+            for file in re.findall(r'(?:src|href)="(/assets/[^"]+)"',(new/'index.html').read_text()):
+                assert (new/file[1:]).is_file()
+            print('Entrypoint references resolved')
+            PY
+            docker run --rm --network none --cpus=1.5 --memory=2100m --pids-limit=200 -v "$stage/source:/work" -w /work/fets-point node:22-bookworm-slim sh -ec '
+              node_modules/.bin/vitest run src/desk-workspace --maxWorkers=1 --minWorkers=1 > ../tests.log 2>&1 || { echo "Desk regression tests need review"; grep -Eo "(No test files found|Test Files +[A-Za-z0-9 |()]+|Tests +[A-Za-z0-9 |()]+|[a-zA-Z0-9_-]+[.]test[.]tsx?)" ../tests.log | tail -10; exit 1; }
+              grep -Eo "(Test Files +[A-Za-z0-9 |()]+|Tests +[A-Za-z0-9 |()]+)" ../tests.log | tail -3
+              echo "Desk regression tests passed"
             '
