@@ -42,7 +42,7 @@ jobs:
             docker run --rm --network none --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
               cd fets-point
               export VITE_DESK_DUTIES=true
-              node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; grep -oE "Could not resolve \\"[.][./A-Za-z0-9_-]+" ../build.log | head; grep -Eo "(is not exported|Could not resolve|Failed to resolve|out of memory|Error \\[ERR_[A-Z_]+\\]|[A-Za-z0-9_-]+ is not defined|[a-zA-Z0-9_-]+[.]tsx?:[0-9]+:[0-9]+)" ../build.log | head; exit 1; }
+              node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; grep -oE "Could not resolve .[.][./A-Za-z0-9_-]+" ../build.log | head; grep -Eo "(is not exported|Could not resolve|Failed to resolve|out of memory|Error \\[ERR_[A-Z_]+\\]|[A-Za-z0-9_-]+ is not defined|[a-zA-Z0-9_-]+[.]tsx?:[0-9]+:[0-9]+)" ../build.log | head; exit 1; }
               grep -q desk_daily_duties_v1 dist/assets/*.js
               test -s dist/index.html
               echo "Staging bundle built with duty storage"
@@ -84,3 +84,45 @@ jobs:
               grep -Eo "(Test Files +[A-Za-z0-9 |()]+|Tests +[A-Za-z0-9 |()]+)" ../tests.log | tail -3
               echo "Desk regression tests passed"
             '
+            set -eu
+            umask 077
+            stage="/opt/fets-releases/duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b"
+            cd "$stage/source"
+            test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
+            python3 - <<'PY'
+            import re,subprocess,sys,shutil,os
+            from pathlib import Path
+            out=Path.cwd().parent
+            root=out.parent
+            tag=(root/'current').read_text().strip()
+            assert tag==(out/'previous-release').read_text().strip() and re.fullmatch('[a-zA-Z0-9_-]+',tag)
+            assert (out/'previous-image').read_bytes()==subprocess.check_output(['docker','inspect','fets-live-app-1','--format','{{.Image}}'])
+            old=root/tag/'dist'
+            new=Path('fets-point/dist')
+            assert (old/'index.html').read_bytes()==subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'])
+            assert not (out/'dist').exists()
+            shutil.copytree(new,out/'dist')
+            dst=out/'dist'
+            for f in old.rglob('*'):
+                if not f.is_file() or f.is_symlink(): continue
+                rel=f.relative_to(old)
+                if rel.name in ['release.json','index.html'] or rel.name.startswith('.'):continue
+                if not (dst/rel).exists():
+                    (dst/rel).parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(f,dst/rel)
+            print('Preserved static resources and prior lazy chunks for active sessions')
+            for d in [dst,*dst.rglob('*')]:d.chmod(0o755 if d.is_dir() else 0o644)
+            for f in re.findall(r'(?:src|href)="(/[^"?#]+)', (new/'index.html').read_text()):
+                if f != '/':assert (dst/f[1:]).is_file()
+            print('All local index resources available')
+            PY
+            cd "$stage"
+            image=$(cat previous-image)
+            check="desk-stage-${REVISION}"
+            docker run --rm -d --name "$check" --network none --cpus=0.5 --memory=192m -v "$stage/dist:/usr/share/nginx/html:ro" "$image" >/dev/null
+            trap 'docker stop "$check" >/dev/null 2>&1 || true' EXIT
+            sleep 2
+            for route in / /desk /calendar; do
+             docker exec "$check" sh -ec 'if command -v wget >/dev/null; then wget -qO- "http://127.0.0.1$1"; else curl -fsS "http://127.0.0.1$1"; fi' _ "$route" | cmp -s dist/index.html - || { echo 'Isolated application routing requires review'; exit 1; }
+            done
+            echo 'Isolated web server passed root, desk and calendar checks'
