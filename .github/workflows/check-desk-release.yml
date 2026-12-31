@@ -25,8 +25,20 @@ jobs:
                 current = root/tag
                 page = subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'],stderr=subprocess.DEVNULL)
                 print('Web release matches running site' if (current/'dist/index.html').read_bytes()==page else 'Web release mismatch')
-                with tarfile.open(current/'source.tar.gz','r:gz') as source:
-                    desk = source.extractfile('fets-point/src/desk-workspace/PersonalDesk.tsx').read()
+                target='fets-point/src/desk-workspace/PersonalDesk.tsx'
+                def component():
+                    for sub in ('source', '', 'src'):
+                        file=current/sub/target
+                        if file.is_file(): return file.read_bytes()
+                    if not (current/'source.tar.gz').is_file(): return None
+                    with tarfile.open(current/'source.tar.gz','r:*') as source:
+                        for item in source:
+                            if item.isfile() and ('/'+item.name).endswith('/src/desk-workspace/PersonalDesk.tsx'):
+                                return source.extractfile(item).read()
+                    print('Component unavailable in standard source package')
+                desk = component()
+                if desk is None: print('No compatible desk at documented location')
+                else:
                     print('Desk patch compatible' if hashlib.sha256(desk).hexdigest()=='6f23dd4da85f1dcc719a4f40c0eaf915f4aa0c7fa38680c79dfc3d1550693164' else 'Desk patch needs review')
             except Exception:
                 print('Unable to verify current release')
