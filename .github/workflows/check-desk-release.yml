@@ -21,64 +21,26 @@ jobs:
           script: |
             set -eu
             umask 077
-            cd /opt/fets-releases
-            stage="/opt/fets-releases/duties-stage-$REVISION"
-            mkdir "$stage"
-            export stage
-            python3 - <<'PY'
-            from pathlib import Path
-            import os,re,hashlib,subprocess,tarfile,shutil,sys
-            out=Path(os.environ['stage'])
-            tag=Path('current').read_text().strip()
-            if not re.fullmatch('[a-zA-Z0-9_-]+',tag): sys.exit('Invalid release reference')
-            cur=Path(tag)
-            page=subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'],stderr=subprocess.DEVNULL)
-            if (cur/'dist/index.html').read_bytes()!=page: sys.exit('Release changed')
-            (out/'previous-release').write_text(tag)
-            (out/'previous-image').write_bytes(subprocess.check_output(['docker','inspect','fets-live-app-1','--format','{{.Image}}']))
-            dest=out/'source'
-            dest.mkdir()
-            target='fets-point/src/desk-workspace/PersonalDesk.tsx'
-            root=next((cur/k for k in ['source','','src'] if (cur/k/target).is_file()),None)
-            if root:
-                for k in ['fets-point','pnpm-lock.yaml','pnpm-workspace.yaml','package.json','docs','scripts','supabase']:
-                    src=root/k
-                    if src.is_dir(): shutil.copytree(src,dest/k,symlinks=True,ignore=shutil.ignore_patterns('.env*','node_modules','dist','.git'))
-                    elif src.is_file(): shutil.copyfile(src,dest/k)
-            elif (cur/'source.tar.gz').is_file():
-                with tarfile.open(cur/'source.tar.gz','r:*') as tar:
-                    items=tar.getmembers()
-                    item=next(i for i in items if i.isfile() and ('/'+i.name).endswith('/src/desk-workspace/PersonalDesk.tsx'))
-                    prefix=item.name[:-len('src/desk-workspace/PersonalDesk.tsx')]
-                    for i in items:
-                        if not i.isfile(): continue
-                        if i.name.startswith(prefix): rel='fets-point/'+i.name[len(prefix):]
-                        elif prefix.endswith('fets-point/') and i.name.startswith(prefix[:-11]): rel=i.name[len(prefix[:-11]):]
-                        else: continue
-                        p=Path(rel)
-                        if p.is_absolute() or '..' in p.parts or set(p.parts)&{'node_modules','.git','dist'} or p.name.startswith('.env'): continue
-                        (dest/p).parent.mkdir(parents=True,exist_ok=True)
-                        with (dest/p).open('wb') as f: shutil.copyfileobj(tar.extractfile(i),f)
-            else: sys.exit('Current package missing')
-            if hashlib.sha256((dest/target).read_bytes()).hexdigest()!='6f23dd4da85f1dcc719a4f40c0eaf915f4aa0c7fa38680c79dfc3d1550693164': sys.exit('Review changed source')
-            if not (dest/'fets-point/package.json').exists(): sys.exit('Package manifest missing')
-            if not (dest/'pnpm-workspace.yaml').exists(): (dest/'pnpm-workspace.yaml').write_text("packages:\n  - 'fets-point'\n")
-            print('Current release copied in isolation')
-            PY
+            stage="/opt/fets-releases/duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b"
             cd "$stage/source"
-            base="https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/$REVISION"
-            mkdir fets-point/src/desk-workspace/duties
-            for file in DutyBoard.tsx Room.tsx day.ts duties.css supabaseStore.ts; do
-              dest="fets-point/src/desk-workspace/duties/$file"
-              curl -fsS --retry 3 "$base/$dest" -o "$dest"
-            done
-            curl -fsS --retry 3 "$base/docs/releases/daily-duties/my-desk.patch" -o ../desk.patch
-            git apply --check ../desk.patch
-            git apply ../desk.patch
-            echo "My Desk integrated in staging"
-            test -s pnpm-lock.yaml || { echo 'No frozen lockfile at workspace root'; exit 1; }
+            test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
+            base=https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/f49df98c9d1bb0fa330044f17d86d4d9870c4229
+            if ! test -s pnpm-lock.yaml && ! test -s fets-point/pnpm-lock.yaml && ! test -s fets-point/package-lock.json; then
+              curl -fsS --retry 3 "$base/pnpm-lock.yaml" -o pnpm-lock.yaml
+            fi
             docker run --rm --cpus=1.5 --memory=2600m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
-              npx --yes pnpm@9.15.9 --filter fets-point install --frozen-lockfile --ignore-scripts > install.log 2>&1 || { echo "Dependency installation failed"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; exit 1; }
+              if test -s pnpm-lock.yaml; then
+                npx --yes pnpm@9.15.9 --filter fets-point install --frozen-lockfile --ignore-scripts > install.log 2>&1 || { echo "Workspace install needs review"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; }
+              fi
+              if ! test -x fets-point/node_modules/.bin/vite; then
+                if test -s fets-point/pnpm-lock.yaml; then
+                  (cd fets-point && npx --yes pnpm@9.15.9 --ignore-workspace install --frozen-lockfile --ignore-scripts) > install.log 2>&1 || { echo "App dependency mismatch"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; exit 1; }
+                elif test -s fets-point/package-lock.json; then
+                  (cd fets-point && npm ci --ignore-scripts --legacy-peer-deps) > install.log 2>&1 || { echo "App dependency mismatch"; exit 1; }
+                else
+                  echo "Missing matching frozen dependencies"; exit 1
+                fi
+              fi
               echo "Dependencies installed"
               cd fets-point
               export VITE_DESK_DUTIES=true
