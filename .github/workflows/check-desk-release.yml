@@ -44,7 +44,9 @@ jobs:
             s=re.sub(pattern,lambda m:m[0]+"""
                   <CaseInbox visit={centre=>{if(['calicut','cochin'].includes(centre))setBranch(centre);onNavigate({id:'case'})}} />
             """,s)
-            path.write_text("import {CaseInbox} from './CaseInbox';\n"+s)
+            first=re.search(r"(?m)^import\s",s)
+            assert first
+            path.write_text(s[:first.start()]+"import {CaseInbox} from './CaseInbox';\n"+s[first.start():])
             PY
             echo "Updated workspace copy"
             docker run --rm --network none --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work/fets-point node:22-bookworm-slim sh -ec '
