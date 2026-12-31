@@ -100,7 +100,7 @@ export function DutyBoard({
   const [day, setDay] = useState(today);
   const [phase, go] = useState(0);
   const [slot, setSlot] = useState<(Slot & { i: number }) | null>(null);
-  const [snap, set] = useState<Snapshot | null>(null),
+  const [loaded, set] = useState<Snapshot | null>(null),
     [busy, lock] = useState(false),
     [error, fail] = useState("");
   const [edit, open] = useState<Task | null>(null),
@@ -110,6 +110,9 @@ export function DutyBoard({
     [cover, pick] = useState(""),
     [kind, select] = useState(0);
   const state = useRef(0);
+  const snap: Snapshot | null = centre
+    ? loaded
+    : { version: 0, people: [], plan: null };
   const plan = snap?.plan ?? start(),
     { team, tasks, pause, taken } = plan;
   const people = snap?.people || [];
@@ -164,7 +167,16 @@ export function DutyBoard({
     };
   }, [store, centre, day, retry, profileId, today, preview, visibleDesk]);
   useEffect(() => {
-    if (!snap || busy || error || edit || slot || breakFor >= 0 || preview)
+    if (
+      !centre ||
+      !snap ||
+      busy ||
+      error ||
+      edit ||
+      slot ||
+      breakFor >= 0 ||
+      preview
+    )
       return;
     let live = true;
     let fetching = false;
@@ -204,7 +216,7 @@ export function DutyBoard({
     }
   }
   async function save(next: Plan) {
-    if (!snap || state.current || error) return;
+    if (!centre || !snap || state.current || error) return;
     state.current = 1;
     lock(true);
     fail("");
@@ -268,7 +280,7 @@ export function DutyBoard({
       </button>
     </div>
   );
-  const disabled = busy || !!error;
+  const disabled = !centre || busy || !!error;
   const timed = day <= today || preview;
   function record(t: Task) {
     if (!team[t.role] || disabled || !timed) return;
@@ -574,6 +586,30 @@ export function DutyBoard({
           </label>
         </div>
       </div>
+      {!preview && (
+        <div className="fd-centres" role="group" aria-label="Duty centre">
+          <strong>
+            {centre ? "Duty centre" : "Choose a centre to load today’s team"}
+          </strong>
+          {["calicut", "cochin"].map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={centre === id}
+              disabled={busy}
+              onClick={() => {
+                if (centre !== id) {
+                  set(null);
+                  setCentre(id);
+                  go(0);
+                }
+              }}
+            >
+              {id === "calicut" ? "Calicut" : "Cochin"}
+            </button>
+          ))}
+        </div>
+      )}
       {!edit && !slot && breakFor < 0 && notice}
       {!snap ? (
         !error && (
@@ -612,7 +648,7 @@ export function DutyBoard({
               <Users size={17} />
               Whole team
             </strong>
-            {!snap.version && !preview && (
+            {centre && !snap.version && !preview && (
               <button
                 type="button"
                 className="fd-primary"
@@ -623,15 +659,17 @@ export function DutyBoard({
               </button>
             )}
             <span className="fd-save" role="status">
-              {busy
-                ? "Saving…"
-                : preview
-                  ? "Practice mode · sample names"
-                  : error
-                    ? "Sync unavailable"
-                    : snap.version
-                      ? "Saved in Supabase"
-                      : "No assignments saved yet"}
+              {!centre
+                ? "Choose a centre to assign staff"
+                : busy
+                  ? "Saving…"
+                  : preview
+                    ? "Practice mode · sample names"
+                    : error
+                      ? "Sync unavailable"
+                      : snap.version
+                        ? "Saved in Supabase"
+                        : "No assignments saved yet"}
             </span>
             <button
               aria-label="Refresh assignments"
@@ -658,7 +696,7 @@ export function DutyBoard({
                   : "Ask a centre admin to confirm cover."}
               </div>
             )}
-          {people.length < 3 && (
+          {centre && people.length < 3 && (
             <div className="fd-alert">
               Only {people.length} eligible staff on this roster. Check coverage
               with the lead before opening.

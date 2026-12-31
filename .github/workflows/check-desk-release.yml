@@ -1,0 +1,141 @@
+name: Stage My Desk on the current release
+on:
+  push:
+    branches: [codex/my-desk-daily-duties]
+    paths: ['.github/workflows/check-desk-release.yml']
+permissions: {}
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build isolated copy without changing the live container
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          REVISION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: REVISION
+          command_timeout: 15m
+          script: |
+            set -eu
+            umask 077
+            root=/opt/fets-releases
+            prev=$(cat "$root/current")
+            test "$prev" = duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b
+            stage="$root/workspace-$REVISION"
+            mkdir "$stage"
+            cp "$root/current" "$stage/previous-release"
+            docker inspect fets-live-app-1 --format '{{.Image}}' > "$stage/previous-image"
+            cp -a --reflink=auto "$root/$prev/source" "$stage/source"
+            cd "$stage/source/fets-point"
+            base="https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/$REVISION"
+            curl -fsS --retry 3 "$base/fets-point/src/desk-workspace/duties/DutyBoard.tsx" -o src/desk-workspace/duties/DutyBoard.tsx
+            curl -fsS --retry 3 "$base/fets-point/src/redesign/workspace-tiles.css" -o src/redesign/workspace-tiles.css
+            python3 - <<'PY'
+            from pathlib import Path as P
+            def change(s,a,b):
+             assert s.count(a)==1,a
+             return s.replace(a,b)
+            home=P('src/redesign/OperationsHome.tsx')
+            s=home.read_text()
+            lines=s.splitlines(True)
+            def tile(k):return next(l for l in lines if "kind: '"+k+"'," in l and 'title:' in l)
+            lab,desk,daily=map(tile,['lab','desk','daily'])
+            s=s.replace(lab,'').replace(desk,lab).replace(daily,daily+desk.replace('Your personal workspace','Daily duties & applications'))
+            s=change(s,'<ActionArtwork kind={tile.kind}/>','<span className="ft-symbol" aria-hidden="true"><Icon size={27} strokeWidth={1.8}/></span>')
+            s=change(s,'  return <button className={`oh-primary-action','  const Icon=tileIcons[tile.kind];\n  return <button className={`oh-primary-action')
+            home.write_text("""import * as TileLucide from 'lucide-react';
+            import './workspace-tiles.css';
+            const tileIcons={daily:TileLucide.Radio,desk:TileLucide.ClipboardList,shift:TileLucide.Newspaper,calendar:TileLucide.CalendarDays,roster:TileLucide.Users,case:TileLucide.MessageSquarePlus,systems:TileLucide.Monitor,vault:TileLucide.KeyRound,help:TileLucide.Headphones,lab:TileLucide.FlaskConical};
+            """+s)
+            shell=P('src/redesign/RedesignShell.tsx')
+            s=shell.read_text()
+            s=change(s,'function PersonalDeskPage({initialSection, navigate})','function PersonalDeskPage({initialSection, navigate, selectedCentre})')
+            s=change(s,'<PersonalDeskPage initialSection=', '<PersonalDeskPage selectedCentre={branch} initialSection=')
+            s=change(s,'branch:profile?.branch_assigned||"",position:profile?.position','branch:((!profile?.branch_assigned||profile.branch_assigned==="global") && ["calicut","cochin"].includes(selectedCentre) ? selectedCentre : profile?.branch_assigned)||"",position:profile?.position')
+            shell.write_text(s)
+            PY
+            echo "Updated workspace copy"
+            docker run --rm --network none --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work/fets-point node:22-bookworm-slim sh -ec '
+             export VITE_DESK_DUTIES=true
+             node_modules/.bin/tsc -b tsconfig.app.json > ../type.log 2>&1 || { grep -E "^(src/redesign/(OperationsHome|RedesignShell)|src/desk-workspace/)" ../type.log |cut -d: -f1,2 |head; exit 1; }
+             echo "Types passed"
+             node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; exit 1; }
+             grep -q ft-symbol dist/assets/*.js
+             grep -q fd-centres dist/assets/*.js
+             echo "Updated build ready"
+            '
+            cd "$stage/source"
+            test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
+            test -s fets-point/dist/index.html || { echo 'No usable build'; exit 1; }
+            python3 - <<'PY'
+            import os,re,sys,subprocess
+            from pathlib import Path
+            base=Path.cwd().parent
+            current=Path('/opt/fets-releases')
+            tag=(base/'previous-release').read_text().strip()
+            assert tag==(current/'current').read_text().strip()
+            assert re.fullmatch('[a-zA-Z0-9_-]+',tag)
+            assert (base/'previous-image').read_bytes()==subprocess.check_output(['docker','inspect','fets-live-app-1','--format','{{.Image}}'])
+            old=current/tag/'dist'
+            new=Path('fets-point/dist')
+            assert (old/'index.html').read_bytes()==subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'])
+            print('Original image and release still live')
+            before=b''.join(p.read_bytes() for p in (old/'assets').glob('*.js'))
+            after=b''.join(p.read_bytes() for p in (new/'assets').glob('*.js'))
+            assert b'desk_daily_duties_v1' in after
+            for marker in [b'Saved messages',b'My time',b'My action list',b'Applications',b'Daily duties',b'Team breaks']: assert marker in after
+            print('Desk sections present')
+            def hosts(src): return set(re.findall(rb'https://[a-z0-9]{20}\.supabase\.co',src))
+            if not hosts(before) or hosts(before)!=hosts(after): sys.exit('Backend project check requires review')
+            print('Backend project matches')
+            for file in re.findall(r'(?:src|href)="(/assets/[^"]+)"',(new/'index.html').read_text()):
+                assert (new/file[1:]).is_file()
+            print('Entrypoint references resolved')
+            PY
+            docker run --rm --network none --cpus=1.5 --memory=2100m --pids-limit=200 -v "$stage/source:/work" -w /work/fets-point node:22-bookworm-slim sh -ec '
+              node_modules/.bin/vitest run src/desk-workspace src/redesign/OperationsHome.test.tsx src/workspace-tools --maxWorkers=1 --minWorkers=1 > ../tests.log 2>&1 || { echo "Desk regression tests need review"; grep -Eo "(No test files found|Test Files +[A-Za-z0-9 |()]+|Tests +[A-Za-z0-9 |()]+|[a-zA-Z0-9_-]+[.]test[.]tsx?)" ../tests.log | tail -10; exit 1; }
+              grep -Eo "(Test Files +[A-Za-z0-9 |()]+|Tests +[A-Za-z0-9 |()]+)" ../tests.log | tail -3
+              echo "Desk regression tests passed"
+            '
+            cd "$stage/source"
+            test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
+            python3 - <<'PY'
+            import re,subprocess,sys,shutil,os
+            from pathlib import Path
+            out=Path.cwd().parent
+            root=out.parent
+            tag=(root/'current').read_text().strip()
+            assert tag==(out/'previous-release').read_text().strip() and re.fullmatch('[a-zA-Z0-9_-]+',tag)
+            assert (out/'previous-image').read_bytes()==subprocess.check_output(['docker','inspect','fets-live-app-1','--format','{{.Image}}'])
+            old=root/tag/'dist'
+            new=Path('fets-point/dist')
+            assert (old/'index.html').read_bytes()==subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'])
+            assert not (out/'dist').exists()
+            shutil.copytree(new,out/'dist')
+            dst=out/'dist'
+            for f in old.rglob('*'):
+                if not f.is_file() or f.is_symlink(): continue
+                rel=f.relative_to(old)
+                if rel.name in ['release.json','index.html'] or rel.name.startswith('.'):continue
+                if not (dst/rel).exists():
+                    (dst/rel).parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(f,dst/rel)
+            print('Preserved static resources and prior lazy chunks for active sessions')
+            for d in [dst,*dst.rglob('*')]:d.chmod(0o755 if d.is_dir() else 0o644)
+            for f in re.findall(r'(?:src|href)="(/[^"?#]+)', (new/'index.html').read_text()):
+                if f != '/':assert (dst/f[1:]).is_file()
+            print('All local index resources available')
+            PY
+            cd "$stage"
+            image=$(cat previous-image)
+            check="desk-stage-${REVISION}"
+            docker run --rm -d --name "$check" --network none --cpus=0.5 --memory=192m -v "$stage/dist:/usr/share/nginx/html:ro" "$image" >/dev/null
+            trap 'docker stop "$check" >/dev/null 2>&1 || true' EXIT
+            sleep 2
+            for route in / /desk /calendar; do
+             docker exec "$check" sh -ec 'if command -v wget >/dev/null; then wget -qO- "http://127.0.0.1$1"; else curl -fsS "http://127.0.0.1$1"; fi' _ "$route" | cmp -s dist/index.html - || { echo 'Isolated application routing requires review'; exit 1; }
+            done
+            echo 'Isolated web server passed root, desk and calendar checks'

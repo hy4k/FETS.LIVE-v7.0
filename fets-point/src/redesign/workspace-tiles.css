@@ -1,0 +1,43 @@
+.operations-home.oh-tiles-home .oh-square-grid {
+ gap:clamp(10px,1.1vw,18px)!important;
+ width:100%!important;
+}
+.operations-home.oh-tiles-home .oh-support-grid {grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.oh-tiles-home .oh-action-daily{--tone:#116549;--wash:#b4f0ce}
+.oh-tiles-home .oh-action-desk{--tone:#995015;--wash:#ffdb8c}
+.oh-tiles-home .oh-action-shift{--tone:#63409e;--wash:#ded4ff}
+.oh-tiles-home .oh-action-calendar{--tone:#22569d;--wash:#c4e0ff}
+.oh-tiles-home .oh-action-roster{--tone:#006c72;--wash:#a5ede6}
+.oh-tiles-home .oh-action-case{--tone:#ad3f37;--wash:#ffd1be}
+.oh-tiles-home .oh-action-systems{--tone:#40578a;--wash:#c9dcf6}
+.oh-tiles-home .oh-action-vault{--tone:#76551c;--wash:#f4dea4}
+.oh-tiles-home .oh-action-help{--tone:#396947;--wash:#c7efba}
+.oh-tiles-home .oh-action-lab{--tone:#844880;--wash:#f2cef1}
+.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile {
+ display:flex!important;flex-direction:column;align-items:flex-start;justify-content:space-between;
+ text-align:left;isolation:isolate;overflow:hidden;box-sizing:border-box;
+ padding:clamp(14px,1.26vw,22px);min-height:184px;max-height:none;aspect-ratio:auto;
+ background:linear-gradient(145deg,#fff 9%,color-mix(in srgb,var(--wash) 55%,white))!important;
+ border-radius:23px;border:1px solid #ffffffac;box-shadow:0 6px 18px #052d2314,inset 0 1px white;
+ gap:20px;transition:transform .2s ease,box-shadow .2s ease;
+}
+.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile:before {
+ content:"";position:absolute;inset:auto -56px -62px auto;width:122px;height:122px;
+ border-radius:50%;border:1px solid #fff9;background:none;box-shadow:0 0 0 14px #ffffff32,0 0 0 28px #ffffff30;z-index:-1;pointer-events:none
+}
+.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile:after{display:none}
+.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile:hover{transform:translateY(-4px);box-shadow:0 12px 24px #04261a26}
+.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile:focus-visible{outline:3px solid #e7b635;outline-offset:3px}
+.oh-square-tile .ft-symbol {display:grid;place-items:center;width:52px;height:52px;background:linear-gradient(145deg,color-mix(in srgb,var(--tone) 74%,white),var(--tone) 80%);color:white;border-radius:17px;box-shadow:0 5px 11px color-mix(in srgb,var(--tone) 19%,transparent),inset 0 1px 1px #fff7}
+.oh-square-tile .ft-symbol svg{color:white!important;stroke:white!important}
+.operations-home.oh-tiles-home button.oh-square-tile .oh-action-arrow{position:absolute;top:15px;right:14px;color:var(--tone)!important;background:none;border:none;box-shadow:none}
+.operations-home.oh-tiles-home button.oh-square-tile .oh-action-copy{display:flex;align-items:flex-start;flex-direction:column;gap:5px;text-align:left;width:100%;margin:0}
+.operations-home.oh-tiles-home button.oh-square-tile .oh-action-copy strong{font:700 clamp(17px,1.42vw,23px)/1.12 Inter,system-ui,sans-serif;color:#142e27!important;-webkit-text-fill-color:#142e27!important;letter-spacing:-.035em;white-space:normal}
+.operations-home.oh-tiles-home button.oh-square-tile .oh-action-copy span.oh-action-description{display:block;color:#42544f!important;-webkit-text-fill-color:#42544f!important;font:500 13px/1.38 Inter,system-ui,sans-serif;white-space:normal;margin:0;opacity:1}
+.operations-home.oh-tiles-home button.oh-square-tile .oh-news-badge{position:static;transform:none;align-self:flex-start}
+@media(max-width:900px){.operations-home.oh-tiles-home .oh-support-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:680px){.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile{padding:13px;min-height:155px;gap:15px;border-radius:18px}.oh-square-tile .ft-symbol{width:43px;height:43px;border-radius:14px}.operations-home.oh-tiles-home button.oh-square-tile .oh-action-copy span.oh-action-description{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.operations-home.oh-tiles-home .oh-square-grid button.oh-square-tile:hover{transform:none}}
+.fd .fd-centres{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:18px 0;color:#124839}
+.fd .fd-centres button{background:#fff;border:1px solid #bbd2c5;border-radius:12px;padding:10px 17px;color:#114932}
+.fd .fd-centres button[aria-pressed=true]{background:#11513d;color:white}
