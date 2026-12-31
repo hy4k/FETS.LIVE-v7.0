@@ -1,0 +1,31 @@
+name: Verify My Desk release compatibility
+on:
+  push:
+    branches: [codex/my-desk-daily-duties]
+    paths: ['.github/workflows/check-desk-release.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source and release match without changing the VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -eu
+            for root in /opt/fets.live /opt/apps/fets-live; do
+              target="$root/fets-point/src/desk-workspace/PersonalDesk.tsx"
+              if test -f "$target"; then
+                echo "Personal Desk source present"
+                sha256sum "$target" | cut -d ' ' -f1
+              else
+                echo "Personal Desk source absent from checkout"
+              fi
+            done
+            if test -d /opt/apps/fets-live; then
+              cd /opt/apps/fets-live
+              docker compose exec -T app sha256sum /usr/share/nginx/html/index.html | cut -d ' ' -f1
+            fi
