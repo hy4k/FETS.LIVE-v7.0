@@ -1,0 +1,90 @@
+.fmobile,
+.fmobile-push > div,
+.fmobile dialog > div {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fmobile {
+  max-width: 1500px;
+  margin: 0 auto 18px;
+}
+.fmobile-push {
+  margin: 0 16px 15px;
+  border-radius: 15px;
+  padding: 13px;
+  background: #eef5ed;
+  color: #153e30;
+}
+.fmobile-push strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.fmobile-push small {
+  display: block;
+  margin-top: 7px;
+}
+.fmobile button,
+.case-inbox .fmobile-push button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
+  padding: 11px 14px;
+  border: 1px solid #bfcfc3;
+  background: white;
+  color: #184130;
+  cursor: pointer;
+  font: 600 14px/1.4 system-ui;
+}
+.fmobile > button:first-child,
+.fmobile button[aria-pressed="true"],
+.case-inbox .fmobile-push button:first-child {
+  background: #125440;
+  color: white;
+  border-color: #125440;
+}
+.fmobile dialog {
+  width: min(420px, 94vw);
+  max-height: 89dvh;
+  overflow: auto;
+  border: none;
+  border-radius: 22px;
+  margin: auto;
+  padding: 21px;
+  background: white;
+  color: #173a30;
+  font: 15px/1.5 system-ui;
+  box-sizing: border-box;
+}
+.fmobile dialog::backdrop {
+  background: #112d2388;
+  backdrop-filter: blur(4px);
+}
+.fmobile dialog > button:first-child {
+  float: right;
+  padding: 8px;
+}
+.fmobile dialog h2 {
+  font-size: 21px;
+  margin: 4px 0 20px;
+}
+.fmobile dialog p {
+  margin: 12px 0;
+}
+.fmobile dialog canvas,
+.fmobile dialog video {
+  display: block;
+  width: 100%;
+  max-height: 52dvh;
+  object-fit: contain;
+  margin-top: 16px;
+  border-radius: 12px;
+}
+.fmobile dialog button:disabled {
+  opacity: 0.6;
+}
