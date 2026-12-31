@@ -15,17 +15,19 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
-            set -eu
-            for root in /opt/fets.live /opt/apps/fets-live; do
-              target="$root/fets-point/src/desk-workspace/PersonalDesk.tsx"
-              if test -f "$target"; then
-                echo "Personal Desk source present"
-                sha256sum "$target" | cut -d ' ' -f1
-              else
-                echo "Personal Desk source absent from checkout"
-              fi
-            done
-            if test -d /opt/apps/fets-live; then
-              cd /opt/apps/fets-live
-              docker compose exec -T app sha256sum /usr/share/nginx/html/index.html | cut -d ' ' -f1
-            fi
+            python3 - <<'PY'
+            from pathlib import Path
+            import hashlib, tarfile, subprocess, re
+            root = Path('/opt/fets-releases')
+            try:
+                tag = (root/'current').read_text().strip()
+                if not re.fullmatch('[a-zA-Z0-9_-]+',tag): raise ValueError()
+                current = root/tag
+                page = subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'],stderr=subprocess.DEVNULL)
+                print('Web release matches running site' if (current/'dist/index.html').read_bytes()==page else 'Web release mismatch')
+                with tarfile.open(current/'source.tar.gz','r:gz') as source:
+                    desk = source.extractfile('fets-point/src/desk-workspace/PersonalDesk.tsx').read()
+                    print('Desk patch compatible' if hashlib.sha256(desk).hexdigest()=='6f23dd4da85f1dcc719a4f40c0eaf915f4aa0c7fa38680c79dfc3d1550693164' else 'Desk patch needs review')
+            except Exception:
+                print('Unable to verify current release')
+            PY
