@@ -1,0 +1,22 @@
+{
+  "name": "fets-daily-duties-tests",
+  "private": true,
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/dm-sans": "^6.0.2",
+    "@fontsource-variable/fraunces": "^6.0.3",
+    "@sparticuz/chromium": "^158.0.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^0.468.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "playwright": "1.62.1"
+  },
+  "scripts": {
+    "test": "node verify-db.mjs && node make-preview.cjs && node verify-ui.cjs"
+  }
+}
