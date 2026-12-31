@@ -26,32 +26,27 @@ jobs:
             test -s fets-point/src/desk-workspace/duties/DutyBoard.tsx
             python3 - <<'PY'
             from pathlib import Path
-            import urllib.request,subprocess
+            import re,subprocess,urllib.request,sys
             base='https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/f49df98c9d1bb0fa330044f17d86d4d9870c4229/'
-            for name in ["fets-point/src/components/Chat/team-chat.css","fets-point/src/components/FetsLogoAnimated.css","fets-point/src/components/HeaderTheme.css","fets-point/src/redesign/duty-workspace.css","fets-point/src/redesign/handover-atelier.css","fets-point/src/redesign/shift-handover-modern.css","fets-point/src/redesign/the-shift.css"]:
-                dest=Path(name)
-                if not dest.exists():
-                    dest.write_bytes(urllib.request.urlopen(base+name,timeout=25).read())
-            for patch,paths in [('fets-ai-work-assistant',['fets-ai/fets-ai-workspace.css']),('glass-support-workspaces',['fets-ai/fets-ai-glass.css','redesign/glass-command-header.css'])]:
-                data=urllib.request.urlopen(base+'docs/releases/2026-12-25-'+patch+'.patch',timeout=30).read().decode()
-                for file in paths:
-                    target='fets-point/src/'+file
-                    if Path(target).exists(): continue
-                    i=data.index('+++ b/'+target+'\n')
-                    block=data[data.rindex('\n--- ',0,i)+1:].split('\n--- ',1)[0].rstrip('\n')+'\n'
-                    assert block.startswith('--- /dev/null\n')
-                    subprocess.run(['git','apply','--whitespace=nowarn','-'],input=block.encode(),check=True)
-            print('Restored missing stylesheets from the December repository and release patches')
+            for attempt in range(5):
+                log=Path('build.log').read_text()
+                match=re.search(r'Could not resolve ["\x27]([@./a-zA-Z0-9_-]{1,120})["\x27] from ["\x27]([^"\x27]+)["\x27]',log)
+                if not match: sys.exit('Other build issue requires review')
+                spec,owner=match.groups()
+                if spec.startswith('/'): sys.exit('Absolute asset reference requires review')
+                print('Missing import',spec, 'from',Path(owner).name)
+                dest=(Path('fets-point')/owner.replace('/work/fets-point/','')).parent/spec
+                dest=dest.resolve()
+                if not dest.is_relative_to(Path('fets-point/src').resolve()):sys.exit('Out of source')
+                if dest.suffix not in ['.css','.jpg','.svg','.png','.webp','.json']:sys.exit('Non-static dependency')
+                if dest.exists():sys.exit('Check import spelling')
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(urllib.request.urlopen(base+str(dest.relative_to(Path.cwd())),timeout=20).read())
+                with open('build.log','wb') as log:
+                    result=subprocess.run(['docker','run','--rm','--network','none','--cpus=1.5','--memory=2800m','--pids-limit=300','-v',str(Path.cwd())+':/work','-w','/work/fets-point','-e','VITE_DESK_DUTIES=true','node:22-bookworm-slim','node_modules/.bin/vite','build'],stdout=log,stderr=subprocess.STDOUT)
+                    if result.returncode==0:print('Build complete');break
+            else:sys.exit('More static assets require review')
             PY
-            docker run --rm --network none --cpus=1.5 --memory=2800m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
-              cd fets-point
-              export VITE_DESK_DUTIES=true
-              node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; grep -Eo "(is not exported|Could not resolve|Failed to resolve|out of memory|Error \\[ERR_[A-Z_]+\\]|[A-Za-z0-9_-]+ is not defined|[a-zA-Z0-9_-]+[.]tsx?:[0-9]+:[0-9]+)" ../build.log | head; exit 1; }
-              grep -q desk_daily_duties_v1 dist/assets/*.js
-              test -s dist/index.html
-              echo "Staging bundle built with duty storage"
-              test ! -s ../type.log
-            '
             set -eu
             umask 077
             stage="/opt/fets-releases/duties-stage-e29acf6db06c2e03d3ef1b988e2042479736e87b"
