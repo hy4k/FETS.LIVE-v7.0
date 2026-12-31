@@ -1,0 +1,25 @@
+--- a/fets-point/src/desk-workspace/PersonalDesk.tsx
++++ b/fets-point/src/desk-workspace/PersonalDesk.tsx
+@@ -1,3 +1,6 @@
++import {DutyBoard} from './duties/DutyBoard';
++import {dutyStore} from './duties/supabaseStore';
++const useDuties=import.meta.env.VITE_DESK_DUTIES!=='false';
+ import React, {useEffect,useMemo,useState} from 'react';
+ import {useQuery,useQueryClient} from '@tanstack/react-query';
+ import {ArrowRight,Bookmark,CalendarDays,CheckCircle2,ClipboardList,Clock3,LampDesk,NotebookPen,RefreshCw,UserRound} from 'lucide-react';
+@@ -58,12 +61,14 @@
+   return <div className="personal-desk" aria-label="My Desk">
+     <header className="pdesk-head">
+       <div className="pdesk-head-title"><span className="pdesk-head-mark"><LampDesk size={27}/></span><div><h1>My Desk</h1><p>Your own work space</p></div></div>
+-      <nav aria-label="My Desk sections">{([['overview','Overview',UserRound],['applications','Applications',ClipboardList],['time','My time',Clock3]] as const).map(([key,label,Icon])=><button key={key} aria-current={section===key?'page':undefined} onClick={()=>open(key)}><Icon size={16}/>{label}</button>)}</nav>
++      <nav aria-label="My Desk sections">{([['overview',useDuties?'Daily duties':'Overview',UserRound],['applications','Applications',ClipboardList],['time','My time',Clock3]] as const).map(([key,label,Icon])=><button key={key} aria-current={section===key?'page':undefined} onClick={()=>open(key)}><Icon size={16}/>{label}</button>)}</nav>
+       <span className="pdesk-date"><CalendarDays size={17}/>{new Date(today+'T12:00:00Z').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'long',timeZone:'Asia/Kolkata'})}</span>
+     </header>
+     {!isReady?<section className="pdesk-card" role="status">Waiting for your signed-in staff profile.</section>:<>
+     <div hidden={section!=='overview'} className="pdesk-overview">
++      {useDuties ? <DutyBoard visibleDesk={section==='overview'} key={identity.userId+':'+today+':'+identity.branch} profileId={identity.profileId} branch={identity.branch} today={today} store={dutyStore}/> : (
+       <section className="pdesk-hero"><div className="pdesk-welcome"><div className="pdesk-avatar">{identity.avatar?<img src={identity.avatar} alt=""/>:identity.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()}</div><div><p>{branch}{identity.position?' · '+identity.position:''}</p><h2>Welcome, {identity.name.trim().split(/\s+/)[0]||'there'}.</h2><p>Your applications, time records and priorities, all in one place.</p></div></div><div className="pdesk-summary"><button onClick={()=>{setTaskFilter('all');document.getElementById('my-desk-actions')?.scrollIntoView({block:'nearest'});}}><strong>{data.isError||data.isLoading?'—':summary.myOpenWork.length}</strong><span>Open actions</span></button><button onClick={()=>{setTaskFilter('due');document.getElementById('my-desk-actions')?.scrollIntoView({block:'nearest'});}}><strong>{data.isError||data.isLoading?'—':due.length}</strong><span>Due today or earlier</span></button><button onClick={()=>document.getElementById('my-desk-saved')?.scrollIntoView({block:'nearest'})}><strong>{data.isError||data.isLoading?'—':summary.saved}</strong><span>Saved messages</span></button></div></section>
++      )}
+       <div className="pdesk-shortcuts">
+         <button onClick={()=>open('applications')}><span className="pdesk-icon leave"><ClipboardList size={25}/></span><span><strong>Leave & applications</strong><small>Leave, shift swaps, overtime, TOIL, expenses and status</small></span><ArrowRight size={19}/></button>
+         <button onClick={()=>open('time')}><span className="pdesk-icon time"><Clock3 size={25}/></span><span><strong>My time</strong><small>Your attendance, shifts and time off</small></span><ArrowRight size={19}/></button>

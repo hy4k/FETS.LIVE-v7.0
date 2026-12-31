@@ -1,45 +1,91 @@
-name: Verify My Desk release compatibility
+name: Stage My Desk on the current release
 on:
   push:
     branches: [codex/my-desk-daily-duties]
     paths: ['.github/workflows/check-desk-release.yml']
 permissions: {}
 jobs:
-  verify:
+  stage:
     runs-on: ubuntu-latest
     steps:
-      - name: Check source and release match without changing the VPS
+      - name: Build isolated copy without changing the live container
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          REVISION: ${{ github.sha }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: REVISION
+          command_timeout: 15m
           script: |
+            set -eu
+            umask 077
+            cd /opt/fets-releases
+            stage="/opt/fets-releases/duties-stage-$REVISION"
+            mkdir "$stage"
+            export stage
             python3 - <<'PY'
             from pathlib import Path
-            import hashlib, tarfile, subprocess, re
-            root = Path('/opt/fets-releases')
-            try:
-                tag = (root/'current').read_text().strip()
-                if not re.fullmatch('[a-zA-Z0-9_-]+',tag): raise ValueError()
-                current = root/tag
-                page = subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'],stderr=subprocess.DEVNULL)
-                print('Web release matches running site' if (current/'dist/index.html').read_bytes()==page else 'Web release mismatch')
-                target='fets-point/src/desk-workspace/PersonalDesk.tsx'
-                def component():
-                    for sub in ('source', '', 'src'):
-                        file=current/sub/target
-                        if file.is_file(): return file.read_bytes()
-                    if not (current/'source.tar.gz').is_file(): return None
-                    with tarfile.open(current/'source.tar.gz','r:*') as source:
-                        for item in source:
-                            if item.isfile() and ('/'+item.name).endswith('/src/desk-workspace/PersonalDesk.tsx'):
-                                return source.extractfile(item).read()
-                    print('Component unavailable in standard source package')
-                desk = component()
-                if desk is None: print('No compatible desk at documented location')
-                else:
-                    print('Desk patch compatible' if hashlib.sha256(desk).hexdigest()=='6f23dd4da85f1dcc719a4f40c0eaf915f4aa0c7fa38680c79dfc3d1550693164' else 'Desk patch needs review')
-            except Exception:
-                print('Unable to verify current release')
+            import os,re,hashlib,subprocess,tarfile,shutil,sys
+            out=Path(os.environ['stage'])
+            tag=Path('current').read_text().strip()
+            if not re.fullmatch('[a-zA-Z0-9_-]+',tag): sys.exit('Invalid release reference')
+            cur=Path(tag)
+            page=subprocess.check_output(['docker','exec','fets-live-app-1','cat','/usr/share/nginx/html/index.html'],stderr=subprocess.DEVNULL)
+            if (cur/'dist/index.html').read_bytes()!=page: sys.exit('Release changed')
+            (out/'previous-release').write_text(tag)
+            (out/'previous-image').write_bytes(subprocess.check_output(['docker','inspect','fets-live-app-1','--format','{{.Image}}']))
+            dest=out/'source'
+            dest.mkdir()
+            target='fets-point/src/desk-workspace/PersonalDesk.tsx'
+            root=next((cur/k for k in ['source','','src'] if (cur/k/target).is_file()),None)
+            if root:
+                for k in ['fets-point','pnpm-lock.yaml','pnpm-workspace.yaml','package.json','docs','scripts','supabase']:
+                    src=root/k
+                    if src.is_dir(): shutil.copytree(src,dest/k,symlinks=True,ignore=shutil.ignore_patterns('.env*','node_modules','dist','.git'))
+                    elif src.is_file(): shutil.copyfile(src,dest/k)
+            elif (cur/'source.tar.gz').is_file():
+                with tarfile.open(cur/'source.tar.gz','r:*') as tar:
+                    items=tar.getmembers()
+                    item=next(i for i in items if i.isfile() and ('/'+i.name).endswith('/src/desk-workspace/PersonalDesk.tsx'))
+                    prefix=item.name[:-len('src/desk-workspace/PersonalDesk.tsx')]
+                    for i in items:
+                        if not i.isfile(): continue
+                        if i.name.startswith(prefix): rel='fets-point/'+i.name[len(prefix):]
+                        elif prefix.endswith('fets-point/') and i.name.startswith(prefix[:-11]): rel=i.name[len(prefix[:-11]):]
+                        else: continue
+                        p=Path(rel)
+                        if p.is_absolute() or '..' in p.parts or set(p.parts)&{'node_modules','.git','dist'} or p.name.startswith('.env'): continue
+                        (dest/p).parent.mkdir(parents=True,exist_ok=True)
+                        with (dest/p).open('wb') as f: shutil.copyfileobj(tar.extractfile(i),f)
+            else: sys.exit('Current package missing')
+            if hashlib.sha256((dest/target).read_bytes()).hexdigest()!='6f23dd4da85f1dcc719a4f40c0eaf915f4aa0c7fa38680c79dfc3d1550693164': sys.exit('Review changed source')
+            if not (dest/'fets-point/package.json').exists(): sys.exit('Package manifest missing')
+            if not (dest/'pnpm-workspace.yaml').exists(): (dest/'pnpm-workspace.yaml').write_text("packages:\n  - 'fets-point'\n")
+            print('Current release copied in isolation')
             PY
+            cd "$stage/source"
+            base="https://raw.githubusercontent.com/hy4k/FETS.LIVE-v7.0/$REVISION"
+            mkdir fets-point/src/desk-workspace/duties
+            for file in DutyBoard.tsx Room.tsx day.ts duties.css supabaseStore.ts; do
+              dest="fets-point/src/desk-workspace/duties/$file"
+              curl -fsS --retry 3 "$base/$dest" -o "$dest"
+            done
+            curl -fsS --retry 3 "$base/docs/releases/daily-duties/my-desk.patch" -o ../desk.patch
+            git apply --check ../desk.patch
+            git apply ../desk.patch
+            echo "My Desk integrated in staging"
+            test -s pnpm-lock.yaml || { echo 'No frozen lockfile at workspace root'; exit 1; }
+            docker run --rm --cpus=1.5 --memory=2600m --pids-limit=300 -v "$stage/source:/work" -w /work node:22-bookworm-slim sh -ec '
+              npx --yes pnpm@9.15.9 --filter fets-point install --frozen-lockfile --ignore-scripts > install.log 2>&1 || { echo "Dependency installation failed"; grep -oE "ERR_PNPM_[A-Z_]+" install.log | head; exit 1; }
+              echo "Dependencies installed"
+              cd fets-point
+              export VITE_DESK_DUTIES=true
+              node_modules/.bin/tsc -b tsconfig.app.json > ../type.log 2>&1 || { echo "Type check needs review"; grep -E "^src/desk-workspace/" ../type.log | cut -d: -f1,2 | head -15; }
+              node_modules/.bin/vite build > ../build.log 2>&1 || { echo "Build failed"; grep -Eo "(is not exported|Could not resolve|Failed to resolve|out of memory|Error \[ERR_[A-Z_]+\])" ../build.log | head; exit 1; }
+              grep -ql desk_daily_duties_v1 dist/assets/*.js
+              test -s dist/index.html
+              echo "Staging bundle built with duty storage"
+              test ! -s ../type.log
+            ' 
